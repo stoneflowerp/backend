@@ -1,0 +1,207 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             Int            @id @default(autoincrement())
+  name           String
+  email          String         @unique
+  password       String
+  role           Role           @default(USER)
+  leads          Lead[]         @relation("UserLeads")
+  createdAt      DateTime       @default(now())
+  assignedOrders OrderService[] @relation("Technician")
+}
+
+enum Role {
+  ADMIN
+  USER
+  TECHNICIAN
+  SALES
+}
+
+model Client {
+  id            Int            @id @default(autoincrement())
+  name          String
+  email         String?
+  phone         String?
+  tipoPessoa    TipoPessoa     @default(PJ) // Enum PF ou PJ
+  documento     String? // CPF ou CNPJ
+  razaoSocial   String? // Só para PJ
+  nomeFantasia  String? // Só para PJ
+  inscEstadual  String? // Só para PJ
+  notes         String? // Observações do cliente
+  status        Status         @default(ATIVO)
+  origem        Origem? // Enum ou String (como conheceu)
+  segmento      String? // Setor de atuação
+  dateOfBirth   DateTime? // Só para PF
+  addresses     Address[]
+  contacts      Contact[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  updatedBy     Int?
+  leads         Lead[]
+  orderServices OrderService[]
+  equipment     Equipment[]
+}
+
+model Address {
+  id         Int     @id @default(autoincrement())
+  street     String
+  number     String
+  complement String?
+  city       String
+  state      String
+  zipCode    String
+  tag        String? // matriz, entrega, cobrança...
+  clientId   Int
+  client     Client  @relation(fields: [clientId], references: [id])
+}
+
+model Contact {
+  id       Int     @id @default(autoincrement())
+  name     String
+  email    String?
+  position String?
+  phone    String?
+  clientId Int
+  client   Client  @relation(fields: [clientId], references: [id])
+}
+
+/// ENUMs para facilitar validação e regras de negócio
+enum TipoPessoa {
+  PF
+  PJ
+}
+
+enum Status {
+  ATIVO
+  INATIVO
+  BLOQUEADO
+}
+
+enum Origem {
+  INDICACAO
+  SITE
+  FEIRA
+  REDE_SOCIAL
+  OUTROS
+}
+
+model Lead {
+  id         Int        @id @default(autoincrement())
+  clientId   Int?
+  client     Client?    @relation(fields: [clientId], references: [id])
+  status     LeadStatus @default(NEW)
+  assignedTo Int?
+  owner      User?      @relation("UserLeads", fields: [assignedTo], references: [id])
+  notes      Note[]
+  createdAt  DateTime   @default(now())
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  NEGOTIATION
+  PROPOSAL
+  WON
+  LOST
+}
+
+model Note {
+  id             Int           @id @default(autoincrement())
+  text           String
+  leadId         Int
+  lead           Lead          @relation(fields: [leadId], references: [id])
+  createdAt      DateTime      @default(now())
+  orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
+  orderServiceId Int?
+}
+
+model OrderService {
+  id             Int                @id @default(autoincrement())
+  number         String             @unique // Número sequencial/configurado pela empresa
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  status         OSStatus           @default(OPEN)
+  clientId       Int
+  client         Client             @relation(fields: [clientId], references: [id])
+  unit           String? // Unidade/filial de serviço
+  equipment      Equipment?         @relation(fields: [equipmentId], references: [id]) // Vínculo principal; pode ser lista (ver abaixo)
+  equipmentList  EquipmentOnOrder[] // Caso queira múltiplos equipamentos
+  description    String // Descrição problema/solicitação
+  entryCondition String? // Condição de entrada do equipamento (texto)
+  checklist      String? // Checklist segurança, procedimentos realizados
+  notes          Note[] // Interações/anotações no processo
+  assignedTo     Int? // Técnico responsável
+  technician     User?              @relation("Technician", fields: [assignedTo], references: [id])
+  contractId     Int? // Contrato se aplicável
+  scheduledFor   DateTime? // Agendamento/execução
+  closedAt       DateTime? // Data de encerramento efetivo
+  closedBy       Int? // Usuário que encerrou a OS
+  evidences      Evidence[] // Fotos/documentos anexados (modelo próprio)
+  report         String? // Relatório técnico final
+  pendingReason  String? // Justificativa de pendência (se houver)
+  slaDeadline    DateTime? // Prazo para atendimento (SLA)
+  billingValue   Float? // Valor da OS para faturamento
+  statusHistory  StatusHistory[] // Histórico de alterações
+  equipmentId    Int?
+}
+
+model EquipmentOnOrder {
+  id             Int          @id @default(autoincrement())
+  orderServiceId Int
+  equipmentId    Int
+  orderService   OrderService @relation(fields: [orderServiceId], references: [id])
+  equipment      Equipment    @relation(fields: [equipmentId], references: [id])
+}
+
+model Equipment {
+  id            Int                @id @default(autoincrement())
+  name          String
+  serial        String
+  brand         String?
+  model         String?
+  inmetro       String? // Registro INMETRO se aplicável
+  clientId      Int
+  client        Client             @relation(fields: [clientId], references: [id])
+  orders        EquipmentOnOrder[]
+  orderServices OrderService[]
+}
+
+model Evidence {
+  id             Int           @id @default(autoincrement())
+  url            String // Local da foto ou documento
+  orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
+  orderServiceId Int?
+  uploadedAt     DateTime      @default(now())
+  uploadedBy     Int?
+}
+
+model StatusHistory {
+  id             Int          @id @default(autoincrement())
+  orderServiceId Int
+  status         OSStatus
+  changedAt      DateTime     @default(now())
+  changedBy      Int? // id do usuário responsável pela alteração
+  orderService   OrderService @relation(fields: [orderServiceId], references: [id])
+}
+
+enum OSStatus {
+  OPEN
+  IN_PROGRESS
+  FINISHED
+  CANCELED
+  PENDING
+}
