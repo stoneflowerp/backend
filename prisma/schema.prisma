@@ -19,6 +19,7 @@ model User {
   email          String         @unique
   password       String
   role           Role           @default(USER)
+  status         String         @default("Ativo")
   leads          Lead[]         @relation("UserLeads")
   createdAt      DateTime       @default(now())
   assignedOrders OrderService[] @relation("Technician")
@@ -43,7 +44,7 @@ model Client {
   inscEstadual  String? // Só para PJ
   notes         String? // Observações do cliente
   status        Status         @default(ATIVO)
-  origem        Origem? // Enum ou String (como conheceu)
+  origem        String? // Enum ou String (como conheceu)
   segmento      String? // Setor de atuação
   dateOfBirth   DateTime? // Só para PF
   addresses     Address[]
@@ -177,6 +178,7 @@ model Equipment {
   clientId      Int
   client        Client             @relation(fields: [clientId], references: [id])
   orders        EquipmentOnOrder[]
+  location      String?
   orderServices OrderService[]
 }
 

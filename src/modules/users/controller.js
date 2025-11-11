@@ -5,7 +5,7 @@ const bcrypt = require('bcrypt');
 // Lista todos os usuários
 exports.getAllUsers = async (req, res) => {
   const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, createdAt: true }
+    select: { id: true, name: true, email: true, role: true, status: true, createdAt: true }
   });
   res.json(users);
 };
@@ -31,6 +31,7 @@ exports.createUser = async (req, res) => {
     });
     res.status(201).json({ id: user.id, name: user.name, email: user.email, role: user.role });
   } catch (err) {
+    console.log(err)
     res.status(400).json({ error: 'Usuário já existe ou dados inválidos.' });
   }
 };
@@ -57,4 +58,13 @@ exports.deleteUser = async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: 'Erro ao remover usuário.' });
   }
+};
+
+// No seu controller
+exports.getTechnicians = async (req, res) => {
+  const technicians = await prisma.user.findMany({
+    where: { role: 'TECHNICIAN' },
+    select: { id: true, name: true, email: true }
+  });
+  res.json(technicians);
 };
