@@ -2,7 +2,11 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 exports.getAllClients = async (req, res) => {
-  const clients = await prisma.client.findMany();
+  const clients = await prisma.client.findMany({
+    orderBy: {
+      name: 'asc',
+    },
+  });
   res.json(clients);
 };
 
@@ -15,9 +19,7 @@ exports.getClientById = async (req, res) => {
 };
 
 exports.createClient = async (req, res) => {
-  // Extrai arrays de relacionamento se existirem
   const { addresses, contacts, ...clientData } = req.body;
-
   const data = {
     ...clientData,
     addresses: addresses ? { create: addresses } : undefined,

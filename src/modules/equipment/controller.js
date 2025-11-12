@@ -1,7 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-// Listar todos equipamentos
 exports.getAllEquipments = async (req, res) => {
   const equipments = await prisma.equipment.findMany({
     include: { client: { select: { id: true, name: true } } }
@@ -9,7 +8,6 @@ exports.getAllEquipments = async (req, res) => {
   res.json(equipments);
 };
 
-// Listar equipamentos por cliente
 exports.getEquipmentsByClient = async (req, res) => {
   const clientId = Number(req.query.clientId || req.params.clientId);
   if (!clientId) return res.status(400).json({ error: 'clientId requerido' });
@@ -21,7 +19,6 @@ exports.getEquipmentsByClient = async (req, res) => {
   res.json(equipments);
 };
 
-// Buscar um equipamento por ID
 exports.getEquipmentById = async (req, res) => {
   const equipment = await prisma.equipment.findUnique({
     where: { id: Number(req.params.id) },
@@ -31,7 +28,6 @@ exports.getEquipmentById = async (req, res) => {
   res.json(equipment);
 };
 
-// Criar um novo equipamento
 exports.createEquipment = async (req, res) => {
   try {
     const { name, model, serial, location, clientId } = req.body;
@@ -51,7 +47,6 @@ exports.createEquipment = async (req, res) => {
   }
 };
 
-// Atualizar equipamento
 exports.updateEquipment = async (req, res) => {
   try {
     const { name, model, serial, location, clientId } = req.body;
@@ -71,7 +66,6 @@ exports.updateEquipment = async (req, res) => {
   }
 };
 
-// Remover equipamento
 exports.deleteEquipment = async (req, res) => {
   try {
     await prisma.equipment.delete({ where: { id: Number(req.params.id) } });

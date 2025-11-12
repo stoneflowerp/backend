@@ -2,15 +2,16 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const bcrypt = require('bcrypt');
 
-// Lista todos os usuários
 exports.getAllUsers = async (req, res) => {
   const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, status: true, createdAt: true }
+    select: { id: true, name: true, email: true, role: true, status: true, createdAt: true },
+     orderBy: {
+      name: 'asc',
+    },
   });
   res.json(users);
 };
 
-// Busca usuário por ID
 exports.getUserById = async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: Number(req.params.id) },
@@ -20,7 +21,6 @@ exports.getUserById = async (req, res) => {
   res.json(user);
 };
 
-// Cria novo usuário (role obrigatória, senha criptografada)
 exports.createUser = async (req, res) => {
   const { name, email, password, role } = req.body;
   const hash = await bcrypt.hash(password, 10);
@@ -36,13 +36,12 @@ exports.createUser = async (req, res) => {
   }
 };
 
-// Atualiza dados do usuário
 exports.updateUser = async (req, res) => {
-  const { name, email, role } = req.body;
+  const { name, email, password, role, status } = req.body;
   try {
     const user = await prisma.user.update({
       where: { id: Number(req.params.id) },
-      data: { name, email, role }
+      data: { name, email, password, role, status }
     });
     res.json(user);
   } catch (err) {
@@ -50,7 +49,6 @@ exports.updateUser = async (req, res) => {
   }
 };
 
-// Remove usuário (por id)
 exports.deleteUser = async (req, res) => {
   try {
     await prisma.user.delete({ where: { id: Number(req.params.id) } });
@@ -60,7 +58,6 @@ exports.deleteUser = async (req, res) => {
   }
 };
 
-// No seu controller
 exports.getTechnicians = async (req, res) => {
   const technicians = await prisma.user.findMany({
     where: { role: 'TECHNICIAN' },

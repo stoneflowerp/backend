@@ -1,7 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-// Lista/filtro com campos detalhados da OS
 exports.getAllOrders = async (req, res) => {
   const { clientId, status, assignedTo } = req.query;
   const where = {};
@@ -23,7 +22,6 @@ exports.getAllOrders = async (req, res) => {
   res.json(orders);
 };
 
-// Detalhe completo da OS
 exports.getOrderById = async (req, res) => {
   const id = Number(req.params.id);
   const order = await prisma.orderService.findUnique({
@@ -41,7 +39,6 @@ exports.getOrderById = async (req, res) => {
   res.json(order);
 };
 
-// Criação de OS detalhada
 exports.createOrder = async (req, res) => {
   if (!['ADMIN', 'SALES'].includes(req.user.role)) return res.status(403).send('Acesso negado');
   const {
@@ -76,12 +73,10 @@ exports.createOrder = async (req, res) => {
   }
 };
 
-// Atualização parcial de OS (inclui histórico de status)
 exports.updateOrder = async (req, res) => {
   const id = Number(req.params.id);
   let data = { ...req.body };
 
-  // Se alterar status, grava histórico
   if (data.status) {
     data.statusHistory = {
       create: {
@@ -91,7 +86,6 @@ exports.updateOrder = async (req, res) => {
     };
   }
 
-  // Atualiza aninhado: equipamentos, checklist, pendência, valores, etc
   try {
     const updated = await prisma.orderService.update({
       where: { id },
@@ -107,16 +101,13 @@ exports.updateOrder = async (req, res) => {
   }
 };
 
-// Deleção protegida
 exports.deleteOrder = async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).send('Acesso negado');
   await prisma.orderService.delete({ where: { id: Number(req.params.id) } });
   res.json({ success: true });
 };
 
-// Exemplo: função utilitária para gerar número sequencial da OS
 async function gerarNumeroOS() {
-  // Pode ser incrementado com ano, código da empresa, etc.
   const last = await prisma.orderService.findFirst({
     orderBy: { id: 'desc' }
   });

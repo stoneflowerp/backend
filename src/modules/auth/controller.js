@@ -3,12 +3,8 @@ const prisma = new PrismaClient();
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
-/**
- * Criação de usuário protegida por role ADMIN.
- */
 exports.register = async (req, res) => {
   const { name, email, password, role } = req.body;
-  // Protege cadastro para apenas ADMIN fazer
   if (req.user?.role !== 'ADMIN') return res.status(403).send('Acesso negado');
 
   const hash = await bcrypt.hash(password, 10);
@@ -24,9 +20,6 @@ exports.register = async (req, res) => {
   }
 };
 
-/**
- * Login - retorna JWT, necessário para outros endpoints seguros.
- */
 exports.login = async (req, res) => {
   const { email, password } = req.body;
   const user = await prisma.user.findUnique({ where: { email } });
@@ -35,7 +28,6 @@ exports.login = async (req, res) => {
   const senhaValida = await bcrypt.compare(password, user.password);
   if (!senhaValida) return res.status(401).json({ error: 'Senha inválida.' });
 
-  // Garante que o segredo JWT está definido
   if (!process.env.JWT_SECRET) {
     return res.status(500).json({ error: 'JWT_SECRET não configurado no .env.' });
   }
@@ -51,9 +43,6 @@ exports.login = async (req, res) => {
   });
 };
 
-/**
- * Retorna info do usuário autenticado.
- */
 exports.getMe = async (req, res) => {
   if (!req.user?.id) return res.status(401).json({ error: 'Não autenticado.' });
 
