@@ -37,9 +37,10 @@ exports.createClient = async (req, res) => {
 
 
 exports.updateClient = async (req, res) => {
-  const {
-    leads, orderServices, equipment, ...safeData
-  } = req.body;
+  const { leads, orderServices, equipment, ...safeData } = req.body;
+  delete safeData.id;
+  delete safeData.createdAt;
+  delete safeData.updatedAt;
 
   const client = await prisma.client.update({
     where: { id: Number(req.params.id) },
@@ -47,7 +48,6 @@ exports.updateClient = async (req, res) => {
   });
   res.json(client);
 };
-
 
 exports.deleteClient = async (req, res) => {
   await prisma.client.delete({ where: { id: Number(req.params.id) } });
