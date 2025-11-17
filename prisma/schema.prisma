@@ -1,9 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -13,18 +7,9 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id             Int            @id @default(autoincrement())
-  name           String
-  email          String         @unique
-  password       String
-  role           Role           @default(USER)
-  status         String         @default("Ativo")
-  leads          Lead[]         @relation("UserLeads")
-  createdAt      DateTime       @default(now())
-  assignedOrders OrderService[] @relation("Technician")
-}
-
+// ---------------------
+// ENUMs
+// ---------------------
 enum Role {
   ADMIN
   USER
@@ -32,55 +17,6 @@ enum Role {
   SALES
 }
 
-model Client {
-  id            Int            @id @default(autoincrement())
-  name          String
-  email         String?
-  phone         String?
-  tipoPessoa    TipoPessoa     @default(PJ) // Enum PF ou PJ
-  documento     String? // CPF ou CNPJ
-  razaoSocial   String? // Só para PJ
-  nomeFantasia  String? // Só para PJ
-  inscEstadual  String? // Só para PJ
-  notes         String? // Observações do cliente
-  status        Status         @default(ATIVO)
-  origem        String? // Enum ou String (como conheceu)
-  segmento      String? // Setor de atuação
-  dateOfBirth   DateTime? // Só para PF
-  addresses     Address[]
-  contacts      Contact[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  updatedBy     Int?
-  leads         Lead[]
-  orderServices OrderService[]
-  equipment     Equipment[]
-}
-
-model Address {
-  id         Int     @id @default(autoincrement())
-  street     String
-  number     String
-  complement String?
-  city       String
-  state      String
-  zipCode    String
-  tag        String? // matriz, entrega, cobrança...
-  clientId   Int
-  client     Client  @relation(fields: [clientId], references: [id])
-}
-
-model Contact {
-  id       Int     @id @default(autoincrement())
-  name     String
-  email    String?
-  position String?
-  phone    String?
-  clientId Int
-  client   Client  @relation(fields: [clientId], references: [id])
-}
-
-/// ENUMs para facilitar validação e regras de negócio
 enum TipoPessoa {
   PF
   PJ
@@ -100,6 +36,96 @@ enum Origem {
   OUTROS
 }
 
+enum LeadStatus {
+  NEW
+  CONTACTED
+  NEGOTIATION
+  PROPOSAL
+  WON
+  LOST
+}
+
+enum OSStatus {
+  OPEN
+  IN_PROGRESS
+  FINISHED
+  CANCELED
+  PENDING
+}
+
+// Enum para tipos de campo do checklist
+enum FieldType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  PHOTO
+  SIGNATURE
+}
+
+// ---------------------
+// MODELOS (existentes, com pequenas adaptações)
+// ---------------------
+
+model User {
+  id             Int            @id @default(autoincrement())
+  name           String
+  email          String         @unique
+  password       String
+  role           Role           @default(USER)
+  status         String         @default("Ativo")
+  leads          Lead[]         @relation("UserLeads")
+  createdAt      DateTime       @default(now())
+  assignedOrders OrderService[] @relation("Technician")
+}
+
+model Client {
+  id            Int            @id @default(autoincrement())
+  name          String
+  email         String?
+  phone         String?
+  tipoPessoa    TipoPessoa     @default(PJ)
+  documento     String?
+  razaoSocial   String?
+  nomeFantasia  String?
+  inscEstadual  String?
+  notes         String?
+  status        Status         @default(ATIVO)
+  origem        String?
+  segmento      String?
+  dateOfBirth   DateTime?
+  addresses     Address[]
+  contacts      Contact[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  updatedBy     Int?
+  leads         Lead[]
+  orderServices OrderService[]
+  equipment     Equipment[]
+}
+
+model Address {
+  id         Int     @id @default(autoincrement())
+  street     String
+  number     String
+  complement String?
+  city       String
+  state      String
+  zipCode    String
+  tag        String?
+  clientId   Int
+  client     Client  @relation(fields: [clientId], references: [id])
+}
+
+model Contact {
+  id       Int     @id @default(autoincrement())
+  name     String
+  email    String?
+  position String?
+  phone    String?
+  clientId Int
+  client   Client  @relation(fields: [clientId], references: [id])
+}
+
 model Lead {
   id         Int        @id @default(autoincrement())
   clientId   Int?
@@ -109,15 +135,6 @@ model Lead {
   owner      User?      @relation("UserLeads", fields: [assignedTo], references: [id])
   notes      Note[]
   createdAt  DateTime   @default(now())
-}
-
-enum LeadStatus {
-  NEW
-  CONTACTED
-  NEGOTIATION
-  PROPOSAL
-  WON
-  LOST
 }
 
 model Note {
@@ -130,35 +147,79 @@ model Note {
   orderServiceId Int?
 }
 
+// ---------------------
+// NOVOS MODELOS para Checklist configurável
+// ---------------------
+
+model OrderType {
+  id        Int           @id @default(autoincrement())
+  name      String        @unique
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  // relacionamento com itens de checklist configuráveis
+  checklist ChecklistItem[]
+  // ordens que pertencem a esse tipo
+  orders    OrderService[]
+}
+
+model ChecklistItem {
+  id          Int       @id @default(autoincrement())
+  orderTypeId Int
+  orderType   OrderType @relation(fields: [orderTypeId], references: [id])
+  question    String
+  fieldType   FieldType
+  required    Boolean   @default(false)
+  order       Int       @default(0) // posição/ordenacao
+}
+
+// ---------------------
+// MODELO PRINCIPAL (OrderService) — adaptado
+// ---------------------
+
 model OrderService {
   id             Int                @id @default(autoincrement())
-  number         String             @unique // Número sequencial/configurado pela empresa
+  number         String             @unique
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   status         OSStatus           @default(OPEN)
+
+  // Tipo configurável que referencia checklist
+  typeId         Int?
+  type           OrderType?         @relation(fields: [typeId], references: [id])
+
   clientId       Int
   client         Client             @relation(fields: [clientId], references: [id])
-  unit           String? // Unidade/filial de serviço
-  equipment      Equipment?         @relation(fields: [equipmentId], references: [id]) // Vínculo principal; pode ser lista (ver abaixo)
-  equipmentList  EquipmentOnOrder[] // Caso queira múltiplos equipamentos
-  description    String // Descrição problema/solicitação
-  entryCondition String? // Condição de entrada do equipamento (texto)
-  checklist      String? // Checklist segurança, procedimentos realizados
-  notes          Note[] // Interações/anotações no processo
-  assignedTo     Int? // Técnico responsável
+
+  unit           String?
+  equipment      Equipment?         @relation(fields: [equipmentId], references: [id])
+  equipmentList  EquipmentOnOrder[]
+
+  description    String
+  entryCondition String?
+
+  // Respostas dinâmicas do checklist (JSON)
+  checklistResponses Json?
+
+  notes          Note[]
+  assignedTo     Int?
   technician     User?              @relation("Technician", fields: [assignedTo], references: [id])
-  contractId     Int? // Contrato se aplicável
-  scheduledFor   DateTime? // Agendamento/execução
-  closedAt       DateTime? // Data de encerramento efetivo
-  closedBy       Int? // Usuário que encerrou a OS
-  evidences      Evidence[] // Fotos/documentos anexados (modelo próprio)
-  report         String? // Relatório técnico final
-  pendingReason  String? // Justificativa de pendência (se houver)
-  slaDeadline    DateTime? // Prazo para atendimento (SLA)
-  billingValue   Float? // Valor da OS para faturamento
-  statusHistory  StatusHistory[] // Histórico de alterações
+
+  contractId     Int?
+  scheduledFor   DateTime?
+  closedAt       DateTime?
+  closedBy       Int?
+  evidences      Evidence[]
+  report         String?
+  pendingReason  String?
+  slaDeadline    DateTime?
+  billingValue   Float?
+  statusHistory  StatusHistory[]
   equipmentId    Int?
 }
+
+// ---------------------
+// EVIDENCE e relacionamentos existentes (mantidos)
+// ---------------------
 
 model EquipmentOnOrder {
   id             Int          @id @default(autoincrement())
@@ -174,7 +235,7 @@ model Equipment {
   serial        String
   brand         String?
   model         String?
-  inmetro       String? // Registro INMETRO se aplicável
+  inmetro       String?
   clientId      Int
   client        Client             @relation(fields: [clientId], references: [id])
   orders        EquipmentOnOrder[]
@@ -184,7 +245,8 @@ model Equipment {
 
 model Evidence {
   id             Int           @id @default(autoincrement())
-  url            String // Local da foto ou documento
+  url            String
+  type           String?
   orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
   orderServiceId Int?
   uploadedAt     DateTime      @default(now())
@@ -196,14 +258,6 @@ model StatusHistory {
   orderServiceId Int
   status         OSStatus
   changedAt      DateTime     @default(now())
-  changedBy      Int? // id do usuário responsável pela alteração
+  changedBy      Int?
   orderService   OrderService @relation(fields: [orderServiceId], references: [id])
-}
-
-enum OSStatus {
-  OPEN
-  IN_PROGRESS
-  FINISHED
-  CANCELED
-  PENDING
 }

@@ -8,6 +8,7 @@ router.get('/getAllOrders', authenticate, controller.getAllOrders);
 router.get('/getOrderById/:id', authenticate, controller.getOrderById);
 router.post('/createOrder', authenticate, controller.createOrder);
 router.put('/updateOrder:id', authenticate, controller.updateOrder);
+router.post("/finishOrder/:id", authenticate, controller.finishOrder);
 router.delete('/deleteOrder:id', authenticate, controller.deleteOrder);
 
 module.exports = router;
