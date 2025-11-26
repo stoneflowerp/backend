@@ -10,4 +10,10 @@ router.get('/technicians', authenticate, ctrl.getTechnicians);
 router.put('/updateUser/:id', authenticate, authorize(['ADMIN']), ctrl.updateUser);
 router.delete('/deletUser/:id', authenticate, authorize(['ADMIN']), ctrl.deleteUser);
 
+//Comissoes
+router.put('/:id/commission', authenticate, authorize(['ADMIN']), ctrl.updateTechnicianCommission);
+router.get('/:id/summary', authenticate, authorize(['ADMIN']), ctrl.getTechnicianCommissionSummary);
+router.post('/:id/payments', authenticate, authorize(['ADMIN']), ctrl.createCommissionPayment);
+router.get('/:id/payments', authenticate, authorize(['ADMIN']), ctrl.listCommissionPayments);
+
 module.exports = router;

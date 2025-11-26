@@ -22,6 +22,11 @@ exports.getAllOrders = async (req, res) => {
   res.json(orders);
 };
 
+exports.getOrdersTypes = async (req, res) => {
+  const orderTypes = await prisma.orderType.findMany();
+  res.json(orderTypes);
+}
+
 exports.getOrderById = async (req, res) => {
   const id = Number(req.params.id);
   const order = await prisma.orderService.findUnique({
@@ -41,37 +46,50 @@ exports.getOrderById = async (req, res) => {
 
 exports.createOrder = async (req, res) => {
   if (!['ADMIN', 'SALES'].includes(req.user.role)) return res.status(403).send('Acesso negado');
+
   const {
-    clientId, unit, equipmentIds, description, entryCondition,
-    checklist, assignedTo, contractId, scheduledFor, slaDeadline, billingValue
+    clientId,
+    unit,
+    equipmentId,        // vem do front
+    description,
+    entryCondition,
+    checklist,
+    assignedTo,
+    contractId,
+    scheduledFor,
+    slaDeadline,
+    billingValue,
+    orderTypeId,        // tipo da OS
+    physicalNumber      // NOVO: número físico da OS (papel/sistema antigo)
   } = req.body;
 
   try {
     const order = await prisma.orderService.create({
       data: {
-        number: await gerarNumeroOS(),
+        number: physicalNumber || await gerarNumeroOS(), // se vier físico usa ele, senão gera
         clientId,
         unit,
         description,
         entryCondition,
-        checklist,
+        checklistResponses: checklist,
         assignedTo,
         contractId,
         scheduledFor,
         slaDeadline,
         billingValue,
-        equipmentList: equipmentIds
-          ? { create: equipmentIds.map(equipmentId => ({ equipmentId })) }
-          : undefined,
+        typeId: orderTypeId || null,
+        equipmentId: equipmentId || null,
         statusHistory: { create: { status: 'OPEN', changedBy: req.user.id } }
       }
     });
+
     res.status(201).json(order);
   } catch (err) {
     console.error(err);
     res.status(400).json({ error: 'Erro ao criar OS.', detail: err });
   }
 };
+
 
 exports.updateOrder = async (req, res) => {
   const id = Number(req.params.id);
