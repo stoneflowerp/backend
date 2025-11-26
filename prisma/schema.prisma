@@ -67,15 +67,33 @@ enum FieldType {
 // ---------------------
 
 model User {
-  id             Int            @id @default(autoincrement())
-  name           String
-  email          String         @unique
-  password       String
-  role           Role           @default(USER)
-  status         String         @default("Ativo")
-  leads          Lead[]         @relation("UserLeads")
-  createdAt      DateTime       @default(now())
-  assignedOrders OrderService[] @relation("Technician")
+  id                   Int                   @id @default(autoincrement())
+  name                 String
+  email                String                @unique
+  password             String
+  role                 Role                  @default(USER)
+  status               String                @default("Ativo")
+  leads                Lead[]                @relation("UserLeads")
+  createdAt            DateTime              @default(now())
+  assignedOrders       OrderService[]        @relation("Technician")
+  movimentacaoEstoques MovimentacaoEstoque[]
+  reservaEstoques      ReservaEstoque[]
+  commissionPercent    Float? // ex: 0.1 = 10%, 0.2 = 20%
+  commissionFixed      Float?
+  commissionPayments   CommissionPayment[]
+}
+
+model CommissionPayment {
+  id           Int  @id @default(autoincrement())
+  technicianId Int
+  technician   User @relation(fields: [technicianId], references: [id])
+
+  orderServiceId Int?
+  orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
+
+  amount Float // quanto foi pago
+  paidAt DateTime @default(now())
+  notes  String?
 }
 
 model Client {
@@ -152,14 +170,18 @@ model Note {
 // ---------------------
 
 model OrderType {
-  id        Int           @id @default(autoincrement())
-  name      String        @unique
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  // relacionamento com itens de checklist configuráveis
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  // Novo campo: JSON com o checklist configurável
+  checklistTemplate Json
+
+  // (Opcional) Relacionamento adicional se quiser manter ChecklistItem como catálogo fixo
   checklist ChecklistItem[]
-  // ordens que pertencem a esse tipo
-  orders    OrderService[]
+
+  orders OrderService[]
 }
 
 model ChecklistItem {
@@ -177,22 +199,22 @@ model ChecklistItem {
 // ---------------------
 
 model OrderService {
-  id             Int                @id @default(autoincrement())
-  number         String             @unique
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  status         OSStatus           @default(OPEN)
+  id        Int      @id @default(autoincrement())
+  number    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  status    OSStatus @default(OPEN)
 
   // Tipo configurável que referencia checklist
-  typeId         Int?
-  type           OrderType?         @relation(fields: [typeId], references: [id])
+  typeId Int?
+  type   OrderType? @relation(fields: [typeId], references: [id])
 
-  clientId       Int
-  client         Client             @relation(fields: [clientId], references: [id])
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id])
 
-  unit           String?
-  equipment      Equipment?         @relation(fields: [equipmentId], references: [id])
-  equipmentList  EquipmentOnOrder[]
+  unit          String?
+  equipment     Equipment?         @relation(fields: [equipmentId], references: [id])
+  equipmentList EquipmentOnOrder[]
 
   description    String
   entryCondition String?
@@ -200,21 +222,24 @@ model OrderService {
   // Respostas dinâmicas do checklist (JSON)
   checklistResponses Json?
 
-  notes          Note[]
-  assignedTo     Int?
-  technician     User?              @relation("Technician", fields: [assignedTo], references: [id])
+  notes      Note[]
+  assignedTo Int?
+  technician User?  @relation("Technician", fields: [assignedTo], references: [id])
 
-  contractId     Int?
-  scheduledFor   DateTime?
-  closedAt       DateTime?
-  closedBy       Int?
-  evidences      Evidence[]
-  report         String?
-  pendingReason  String?
-  slaDeadline    DateTime?
-  billingValue   Float?
-  statusHistory  StatusHistory[]
-  equipmentId    Int?
+  contractId           Int?
+  scheduledFor         DateTime?
+  closedAt             DateTime?
+  closedBy             Int?
+  evidences            Evidence[]
+  report               String?
+  pendingReason        String?
+  slaDeadline          DateTime?
+  billingValue         Float?
+  statusHistory        StatusHistory[]
+  equipmentId          Int?
+  movimentacaoEstoques MovimentacaoEstoque[]
+  reservaEstoques      ReservaEstoque[]
+  commissionPayments   CommissionPayment[]
 }
 
 // ---------------------
@@ -260,4 +285,56 @@ model StatusHistory {
   changedAt      DateTime     @default(now())
   changedBy      Int?
   orderService   OrderService @relation(fields: [orderServiceId], references: [id])
+}
+
+model ItemEstoque {
+  id               Int                   @id @default(autoincrement())
+  nome             String
+  descricao        String?
+  sku              String?               @unique
+  categoria        String?
+  unidade          String? // un, kg, m, etc.
+  quantidade       Int                   @default(0)
+  estoqueMinimo    Int                   @default(0)
+  ativo            Boolean               @default(true)
+  localizacaoAtual Localizacao?          @relation(fields: [localizacaoId], references: [id])
+  localizacaoId    Int?
+  movimentacoes    MovimentacaoEstoque[]
+  reservaEstoques  ReservaEstoque[]
+}
+
+model Localizacao {
+  id    Int           @id @default(autoincrement())
+  nome  String
+  tipo  String? // "Almoxarifado", "Veículo", "Técnico", "Obra", etc.
+  itens ItemEstoque[]
+}
+
+model MovimentacaoEstoque {
+  id             Int           @id @default(autoincrement())
+  itemId         Int
+  item           ItemEstoque   @relation(fields: [itemId], references: [id])
+  tipo           String // 'entrada', 'saida', 'reserva', 'ajuste', 'baixa-por-OS'
+  quantidade     Int
+  usuarioId      Int?
+  usuario        User?         @relation(fields: [usuarioId], references: [id])
+  dataHora       DateTime      @default(now())
+  observacao     String?
+  osId           Int? // para vincular baixa automática à OS se aplicável
+  os             OrderService? @relation(fields: [osId], references: [id])
+  localOrigemId  Int?
+  localDestinoId Int?
+}
+
+model ReservaEstoque {
+  id         Int           @id @default(autoincrement())
+  itemId     Int
+  item       ItemEstoque   @relation(fields: [itemId], references: [id])
+  usuarioId  Int
+  usuario    User          @relation(fields: [usuarioId], references: [id])
+  osId       Int?
+  os         OrderService? @relation(fields: [osId], references: [id])
+  quantidade Int
+  status     String // 'PENDENTE', 'EFETIVADA', 'CANCELADA'
+  data       DateTime      @default(now())
 }

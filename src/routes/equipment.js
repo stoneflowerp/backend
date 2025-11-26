@@ -6,7 +6,7 @@ const { authenticate, authorize } = require('../modules/auth/middleware/middlewa
 router.post('/createEquipment', authenticate, authorize(['ADMIN']), ctrl.createEquipment);
 router.get('/getAllEquipments', authenticate, ctrl.getAllEquipments);
 router.get('/getEquipmentById/:id', authenticate, ctrl.getEquipmentById);
-router.get('/by-client', authenticate, ctrl.getEquipmentsByClient);
+router.get('/getEquipmentsByClientId', authenticate, ctrl.getEquipmentsByClient);
 router.put('/updateEquipment/:id', authenticate, authorize(['ADMIN']), ctrl.updateEquipment);
 router.delete('/deleteEquipment/:id', authenticate, authorize(['ADMIN']), ctrl.deleteEquipment);
 
