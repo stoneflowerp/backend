@@ -196,4 +196,100 @@ exports.getOrdersSummary = async (req, res) => {
   }
 };
 
+// POST /order-types
+exports.createOrderType = async (req, res) => {
+  // controle de permissão (ajuste os perfis que podem criar)
+  if (!['ADMIN'].includes(req.user.role)) {
+    return res.status(403).send('Acesso negado');
+  }
 
+  const {
+    name,
+    description,
+    checklistTemplate,
+  } = req.body;
+
+  try {
+    // validações básicas
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Nome do tipo de checklist é obrigatório.' });
+    }
+
+    if (!Array.isArray(checklistTemplate) || checklistTemplate.length === 0) {
+      return res.status(400).json({ error: 'Checklist template é obrigatório e deve ter ao menos um campo.' });
+    }
+
+    // validação dos itens do checklist
+    const invalidItem = checklistTemplate.find(
+      (item) =>
+        !item.id ||
+        !item.tipo ||
+        !item.label ||
+        !['text', 'boolean', 'number', 'photo', 'signature'].includes(item.tipo)
+    );
+
+    if (invalidItem) {
+      return res.status(400).json({
+        error: 'Checklist possui itens inválidos. Verifique id, tipo e label de cada campo.',
+      });
+    }
+
+    const orderType = await prisma.orderType.create({
+      data: {
+        name,
+        description: description || null,
+        checklistTemplate, // campo Json no Prisma
+      },
+    });
+
+    return res.status(201).json(orderType);
+  } catch (err) {
+    console.error(err);
+    return res
+      .status(400)
+      .json({ error: 'Erro ao criar tipo de OS.', detail: err?.message || err });
+  }
+};
+
+// GET /order-types
+exports.getOrderTypes = async (req, res) => {
+  const orderTypes = await prisma.orderType.findMany();
+  res.json(orderTypes);
+};
+
+// GET /order-types/:id
+exports.getOrderTypeById = async (req, res) => {
+  const id = Number(req.params.id);
+  const orderType = await prisma.orderType.findUnique({ where: { id } });
+  if (!orderType) return res.status(404).json({ error: 'Tipo de OS não encontrado.' });
+  res.json(orderType);
+};
+
+// PUT /order-types/:id
+exports.updateOrderType = async (req, res) => {
+  const id = Number(req.params.id);
+  const { name, description, code, checklistTemplate } = req.body;
+
+  try {
+    const updated = await prisma.orderType.update({
+      where: { id },
+      data: {
+        ...(name && { name }),
+        ...(description !== undefined && { description }),
+        ...(code !== undefined && { code }),
+        ...(checklistTemplate !== undefined && { checklistTemplate }),
+      },
+    });
+    res.json(updated);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ error: 'Erro ao atualizar tipo de OS.', detail: err?.message || err });
+  }
+};
+
+// DELETE /order-types/:id
+exports.deleteOrderType = async (req, res) => {
+  if (req.user.role !== 'ADMIN') return res.status(403).send('Acesso negado');
+  await prisma.orderType.delete({ where: { id: Number(req.params.id) } });
+  res.json({ success: true });
+};

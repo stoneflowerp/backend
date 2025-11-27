@@ -182,6 +182,7 @@ model OrderType {
   checklist ChecklistItem[]
 
   orders OrderService[]
+  description String?          // <--- adicionar
 }
 
 model ChecklistItem {

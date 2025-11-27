@@ -6,7 +6,10 @@ const controllerBilling = require('../modules/orderServices/billingController')
 const { authenticate } = require('../modules/auth/middleware/middleware');
 
 router.get('/getAllOrders', authenticate, controller.getAllOrders);
-router.get('/getOrdersTypes', authenticate, controller.getOrdersTypes);
+router.get('/getAllOrdersTypes', authenticate, controller.getOrdersTypes);
+router.get('/getOrderById/:id', authenticate, controller.getOrderTypeById)
+router.put('/updateOrderType/:id', authenticate, controller.updateOrderType)
+router.post('/createOrderType', authenticate, controller.createOrderType)
 router.get('/summary', authenticate, controller.getOrdersSummary);  
 router.get('/getOrderById/:id', authenticate, controller.getOrderById);
 router.post('/createOrder', authenticate, controller.createOrder);
