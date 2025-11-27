@@ -240,6 +240,9 @@ model OrderService {
   movimentacaoEstoques MovimentacaoEstoque[]
   reservaEstoques      ReservaEstoque[]
   commissionPayments   CommissionPayment[]
+  orderInvoices        OrderInvoice[]
+  orderPayments        OrderPayment[]
+  physicalNumber       String?
 }
 
 // ---------------------
@@ -255,17 +258,35 @@ model EquipmentOnOrder {
 }
 
 model Equipment {
-  id            Int                @id @default(autoincrement())
-  name          String
-  serial        String
-  brand         String?
-  model         String?
-  inmetro       String?
-  clientId      Int
-  client        Client             @relation(fields: [clientId], references: [id])
-  orders        EquipmentOnOrder[]
-  location      String?
-  orderServices OrderService[]
+  id               Int                @id @default(autoincrement())
+  name             String
+  tipo             String?
+  brand            String?
+  model            String?
+  serial           String
+  status           String?            @default("ACTIVE")
+  location         String?
+
+  capacidade       String?
+  divisao          String?
+  anoFabricacao    Int?
+  registroInmetro  String?
+
+  dataAquisicao    DateTime?
+  valorCompra      Float?
+  fotoUrl          String?
+
+  ultimaCalibracao  DateTime?
+  proximaCalibracao DateTime?
+  proximaManutencao DateTime?
+
+  // se não quiser mais, APAGA este campo:
+  // inmetro       String?
+
+  clientId        Int
+  client          Client             @relation(fields: [clientId], references: [id])
+  orders          EquipmentOnOrder[]
+  orderServices   OrderService[]
 }
 
 model Evidence {
@@ -337,4 +358,33 @@ model ReservaEstoque {
   quantidade Int
   status     String // 'PENDENTE', 'EFETIVADA', 'CANCELADA'
   data       DateTime      @default(now())
+}
+
+model SystemSetting {
+  key   String @id
+  value String
+}
+
+model OrderInvoice {
+  id        Int          @id @default(autoincrement())
+  orderId   Int
+  order     OrderService @relation(fields: [orderId], references: [id])
+  amount    Float
+  issueDate DateTime
+  hasNf     Boolean      @default(false)
+  nfNumber  String?
+  nfType    String? // ex: 'SERVICE'
+  notes     String?
+  createdAt DateTime     @default(now())
+}
+
+model OrderPayment {
+  id        Int          @id @default(autoincrement())
+  orderId   Int
+  order     OrderService @relation(fields: [orderId], references: [id])
+  amount    Float
+  paidAt    DateTime
+  method    String?
+  notes     String?
+  createdAt DateTime     @default(now())
 }

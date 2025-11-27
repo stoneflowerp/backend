@@ -18,6 +18,8 @@ app.use('/auth', require('./src/routes/auth'))
 app.use('/user', require('./src/routes/user'))
 app.use('/equipments', require('./src/routes/equipment'));
 app.use('/stock', require('./src/routes/stock'));
+app.use('/settings', require('./src/routes/settings'));
+app.use('/orderBilling', require('./src/routes/orderBilling'));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`Server on ${PORT}`));

@@ -30,39 +30,134 @@ exports.getEquipmentById = async (req, res) => {
 
 exports.createEquipment = async (req, res) => {
   try {
-    const { name, model, serial, location, clientId } = req.body;
+    const {
+      name,
+      tipo,
+      brand,
+      model,
+      serial,
+      status,
+      location,
+      clientId,
+      capacidade,
+      divisao,
+      anoFabricacao,
+      registroInmetro,
+      dataAquisicao,
+      valorCompra,
+      fotoUrl,
+      ultimaCalibracao,
+      proximaCalibracao,
+      proximaManutencao,
+    } = req.body;
+
     const equipment = await prisma.equipment.create({
       data: {
         name,
+        tipo: tipo || null,
+        brand: brand || null,
         model,
         serial,
-        location,
-        clientId: Number(clientId)
-      }
+        status: status || 'ACTIVE',
+        location: location || null,
+        clientId: clientId ? Number(clientId) : null,
+
+        capacidade: capacidade || null,
+        divisao: divisao || null,
+        anoFabricacao: anoFabricacao ? Number(anoFabricacao) : null,
+        registroInmetro: registroInmetro || null,
+
+        dataAquisicao: dataAquisicao
+          ? new Date(dataAquisicao)
+          : null,
+        valorCompra: valorCompra ? Number(valorCompra) : null,
+        fotoUrl: fotoUrl || null,
+
+        ultimaCalibracao: ultimaCalibracao
+          ? new Date(ultimaCalibracao)
+          : null,
+        proximaCalibracao: proximaCalibracao
+          ? new Date(proximaCalibracao)
+          : null,
+        proximaManutencao: proximaManutencao
+          ? new Date(proximaManutencao)
+          : null,
+      },
     });
+
     res.json(equipment);
   } catch (err) {
-    console.log(err, 'erro')
-    res.status(400).json({ error: 'Erro ao criar equipamento', details: err });
+    console.error(err, 'erro');
+    res
+      .status(400)
+      .json({ error: 'Erro ao criar equipamento', details: err });
   }
 };
 
 exports.updateEquipment = async (req, res) => {
   try {
-    const { name, model, serial, location, clientId } = req.body;
+    const {
+      name,
+      tipo,
+      brand,
+      model,
+      serial,
+      status,
+      location,
+      clientId,
+      capacidade,
+      divisao,
+      anoFabricacao,
+      registroInmetro,
+      dataAquisicao,
+      valorCompra,
+      fotoUrl,
+      ultimaCalibracao,
+      proximaCalibracao,
+      proximaManutencao,
+    } = req.body;
+
     const equipment = await prisma.equipment.update({
       where: { id: Number(req.params.id) },
       data: {
         name,
+        tipo: tipo || null,
+        brand: brand || null,
         model,
         serial,
-        location,
-        clientId: Number(clientId)
-      }
+        status: status || 'ACTIVE',
+        location: location || null,
+        clientId: clientId ? Number(clientId) : null,
+
+        capacidade: capacidade || null,
+        divisao: divisao || null,
+        anoFabricacao: anoFabricacao ? Number(anoFabricacao) : null,
+        registroInmetro: registroInmetro || null,
+
+        dataAquisicao: dataAquisicao
+          ? new Date(dataAquisicao)
+          : null,
+        valorCompra: valorCompra ? Number(valorCompra) : null,
+        fotoUrl: fotoUrl || null,
+
+        ultimaCalibracao: ultimaCalibracao
+          ? new Date(ultimaCalibracao)
+          : null,
+        proximaCalibracao: proximaCalibracao
+          ? new Date(proximaCalibracao)
+          : null,
+        proximaManutencao: proximaManutencao
+          ? new Date(proximaManutencao)
+          : null,
+      },
     });
+
     res.json(equipment);
   } catch (err) {
-    res.status(400).json({ error: 'Erro ao atualizar equipamento', details: err });
+    console.error(err);
+    res
+      .status(400)
+      .json({ error: 'Erro ao atualizar equipamento', details: err });
   }
 };
 
