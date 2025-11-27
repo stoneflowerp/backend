@@ -7,11 +7,11 @@ const { authenticate } = require('../modules/auth/middleware/middleware');
 
 router.get('/getAllOrders', authenticate, controller.getAllOrders);
 router.get('/getAllOrdersTypes', authenticate, controller.getOrdersTypes);
-router.get('/getOrderById/:id', authenticate, controller.getOrderTypeById)
+router.get('/getOrderTypeById/:id', authenticate, controller.getOrderTypeById)
 router.put('/updateOrderType/:id', authenticate, controller.updateOrderType)
 router.post('/createOrderType', authenticate, controller.createOrderType)
 router.get('/summary', authenticate, controller.getOrdersSummary);  
-router.get('/getOrderById/:id', authenticate, controller.getOrderById);
+router.get('/getOrderServiceById/:id', authenticate, controller.getOrderById);
 router.post('/createOrder', authenticate, controller.createOrder);
 router.put('/updateOrder/:id', authenticate, controller.updateOrder);
 // router.post("/finishOrder/:id", authenticate, controller);
