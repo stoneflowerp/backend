@@ -9,6 +9,10 @@ app.use(cors({
   credentials: true
 }));
 
+app.get('/health', (req, res) => {
+  res.json({ ok: true, time: new Date().toISOString() });
+});
+
 app.use(express.json());
 app.use('/clients', require('./src/routes/clients'));
 app.use('/orders', require('./src/routes/orderServices'));
