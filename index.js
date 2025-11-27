@@ -13,6 +13,20 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
 
+app.get('/debug/db', async (req, res) => {
+  const t0 = Date.now();
+  try {
+    const user = await prisma.user.findFirst({
+      select: { id: true },
+    });
+    const t1 = Date.now();
+    res.json({ ms: t1 - t0, userId: user?.id || null });
+  } catch (e) {
+    const t1 = Date.now();
+    res.status(500).json({ ms: t1 - t0, error: String(e) });
+  }
+});
+
 app.use(express.json());
 app.use('/clients', require('./src/routes/clients'));
 app.use('/orders', require('./src/routes/orderServices'));
