@@ -22,10 +22,19 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
   const { email, password } = req.body;
+
+  const t0 = Date.now();
   const user = await prisma.user.findUnique({ where: { email } });
+  const t1 = Date.now();
+
   if (!user) return res.status(401).json({ error: 'Usuário não encontrado.' });
 
+  const t2 = Date.now();
   const senhaValida = await bcrypt.compare(password, user.password);
+  const t3 = Date.now();
+
+  console.log('login timing => findUser:', t1 - t0, 'ms | bcrypt:', t3 - t2, 'ms');
+
   if (!senhaValida) return res.status(401).json({ error: 'Senha inválida.' });
 
   if (!process.env.JWT_SECRET) {
@@ -37,6 +46,7 @@ exports.login = async (req, res) => {
     process.env.JWT_SECRET,
     { expiresIn: '1d' }
   );
+
   res.json({
     token,
     user: { id: user.id, name: user.name, email: user.email, role: user.role }
