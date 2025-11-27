@@ -174,15 +174,11 @@ model OrderType {
   name      String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
-
-  // Novo campo: JSON com o checklist configurável
   checklistTemplate Json
-
-  // (Opcional) Relacionamento adicional se quiser manter ChecklistItem como catálogo fixo
   checklist ChecklistItem[]
-
-  orders OrderService[]
-  description String?          // <--- adicionar
+  orders      OrderService[]
+  description String?
+  safetyInfo        Json?
 }
 
 model ChecklistItem {
@@ -244,6 +240,9 @@ model OrderService {
   orderInvoices        OrderInvoice[]
   orderPayments        OrderPayment[]
   physicalNumber       String?
+  orderParts           OrderPart[]
+  startedAt            DateTime?
+  startLocation        Json?     
 }
 
 // ---------------------
@@ -259,23 +258,23 @@ model EquipmentOnOrder {
 }
 
 model Equipment {
-  id               Int                @id @default(autoincrement())
-  name             String
-  tipo             String?
-  brand            String?
-  model            String?
-  serial           String
-  status           String?            @default("ACTIVE")
-  location         String?
+  id       Int     @id @default(autoincrement())
+  name     String
+  tipo     String?
+  brand    String?
+  model    String?
+  serial   String
+  status   String? @default("ACTIVE")
+  location String?
 
-  capacidade       String?
-  divisao          String?
-  anoFabricacao    Int?
-  registroInmetro  String?
+  capacidade      String?
+  divisao         String?
+  anoFabricacao   Int?
+  registroInmetro String?
 
-  dataAquisicao    DateTime?
-  valorCompra      Float?
-  fotoUrl          String?
+  dataAquisicao DateTime?
+  valorCompra   Float?
+  fotoUrl       String?
 
   ultimaCalibracao  DateTime?
   proximaCalibracao DateTime?
@@ -284,10 +283,10 @@ model Equipment {
   // se não quiser mais, APAGA este campo:
   // inmetro       String?
 
-  clientId        Int
-  client          Client             @relation(fields: [clientId], references: [id])
-  orders          EquipmentOnOrder[]
-  orderServices   OrderService[]
+  clientId      Int
+  client        Client             @relation(fields: [clientId], references: [id])
+  orders        EquipmentOnOrder[]
+  orderServices OrderService[]
 }
 
 model Evidence {
@@ -323,6 +322,7 @@ model ItemEstoque {
   localizacaoId    Int?
   movimentacoes    MovimentacaoEstoque[]
   reservaEstoques  ReservaEstoque[]
+  orderParts       OrderPart[]
 }
 
 model Localizacao {
@@ -388,4 +388,16 @@ model OrderPayment {
   method    String?
   notes     String?
   createdAt DateTime     @default(now())
+}
+
+model OrderPart {
+  id         Int @id @default(autoincrement())
+  orderId    Int
+  itemId     Int
+  quantidade Int
+
+  createdAt DateTime @default(now())
+
+  order OrderService @relation(fields: [orderId], references: [id])
+  item  ItemEstoque  @relation(fields: [itemId], references: [id])
 }

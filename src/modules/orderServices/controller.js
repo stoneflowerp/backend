@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const stockController = require('../inventory/controller');
 
 exports.getAllOrders = async (req, res) => {
   const { clientId, status, assignedTo } = req.query;
@@ -293,3 +294,116 @@ exports.deleteOrderType = async (req, res) => {
   await prisma.orderType.delete({ where: { id: Number(req.params.id) } });
   res.json({ success: true });
 };
+
+// POST /orders/finishOrder/:id
+exports.finishOrder = async (req, res) => {
+  const id = Number(req.params.id);
+  const { description, checklistResponses, partsUsed } = req.body;
+
+  try {
+    // valida e aplica regras de estoque para cada peça
+    if (Array.isArray(partsUsed) && partsUsed.length > 0) {
+      for (const part of partsUsed) {
+        const itemId = Number(part.itemId);
+        const quantidade = Number(part.quantidade || 0);
+
+        if (!itemId || !quantidade) {
+          return res.status(400).json({ error: 'Item e quantidade são obrigatórios em partsUsed.' });
+        }
+
+        const disponivel = await stockController.getAvailableStock(itemId);
+        if (quantidade > disponivel) {
+          return res.status(400).json({
+            error: `Estoque insuficiente para o item ${itemId}. Disponível: ${disponivel}`,
+          });
+        }
+
+        // aqui você pode usar aquela lógica de mínimo também, se quiser
+      }
+    }
+
+    // atualiza OS (status + descrição + checklist)
+    const updatedOrder = await prisma.orderService.update({
+      where: { id },
+      data: {
+        status: 'FINISHED',
+        description,
+        checklistResponses,
+        statusHistory: {
+          create: {
+            status: 'FINISHED',
+            changedBy: req.user.id,
+          },
+        },
+      },
+      include: {
+        client: true,
+        technician: true,
+      },
+    });
+
+    // cria registros de OrderPart e movimentações de estoque
+    if (Array.isArray(partsUsed) && partsUsed.length > 0) {
+      for (const part of partsUsed) {
+        const itemId = Number(part.itemId);
+        const quantidade = Number(part.quantidade || 0);
+
+        await prisma.orderPart.create({
+          data: {
+            orderId: id,
+            itemId,
+            quantidade,
+          },
+        });
+
+        // opcional: registrar movimentação de saída vinculada à OS
+        await prisma.movimentacaoEstoque.create({
+          data: {
+            tipo: 'SAIDA',
+            itemId,
+            quantidade,
+            osId: id,
+            usuarioId: req.user.id,
+            observacao: 'Consumo em OS',
+          },
+        });
+      }
+    }
+
+    return res.json(updatedOrder);
+  } catch (err) {
+    console.error(err);
+    return res.status(400).json({
+      error: 'Erro ao finalizar OS.',
+      detail: err?.message || err,
+    });
+  }
+};
+
+// POST /orders/:id/checkin
+exports.checkInOrder = async (req, res) => {
+  const id = Number(req.params.id);
+  const { location } = req.body; // { latitude, longitude, accuracy }
+
+  if (!location) {
+    return res.status(400).json({ error: 'Localização é obrigatória no check-in.' });
+  }
+
+  try {
+    const updated = await prisma.orderService.update({
+      where: { id },
+      data: {
+        startedAt: new Date(),
+        startLocation: location,
+        status: 'IN_PROGRESS',
+        statusHistory: {
+          create: { status: 'IN_PROGRESS', changedBy: req.user.id },
+        },
+      },
+    });
+    res.json(updated);
+  } catch (e) {
+    res.status(400).json({ error: 'Erro ao fazer check-in.', detail: e.message });
+  }
+};
+

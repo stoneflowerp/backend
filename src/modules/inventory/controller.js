@@ -1,7 +1,7 @@
-const { PrismaClient } = require('@prisma/client');
+import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
-exports.getAllItems = async (req, res) => {
+export const getAllItems = async (req, res) => {
   const { search } = req.query;
   const where = search ? {
     OR: [
@@ -18,7 +18,7 @@ exports.getAllItems = async (req, res) => {
   res.json(items);
 };
 
-exports.getItemById = async (req, res) => {
+export const  getItemById = async (req, res) => {
   const item = await prisma.itemEstoque.findUnique({
     where: { id: Number(req.params.id) },
     include: {
@@ -30,7 +30,7 @@ exports.getItemById = async (req, res) => {
   res.json(item);
 };
 
-exports.createItem = async (req, res) => {
+export const createItem = async (req, res) => {
   try {
     const item = await prisma.itemEstoque.create({ data: req.body });
     res.status(201).json(item);
@@ -39,7 +39,7 @@ exports.createItem = async (req, res) => {
   }
 };
 
-exports.updateItem = async (req, res) => {
+export const updateItem = async (req, res) => {
   try {
     const item = await prisma.itemEstoque.update({
       where: { id: Number(req.params.id) },
@@ -51,7 +51,7 @@ exports.updateItem = async (req, res) => {
   }
 };
 
-exports.deleteItem = async (req, res) => {
+export const deleteItem = async (req, res) => {
   try {
     const item = await prisma.itemEstoque.delete({
       where: { id: Number(req.params.id) }
@@ -62,14 +62,14 @@ exports.deleteItem = async (req, res) => {
   }
 };
 
-exports.getAllLocations = async (req, res) => {
+export const getAllLocations = async (req, res) => {
   const locations = await prisma.localizacao.findMany({
     include: { itens: true }
   });
   res.json(locations);
 };
 
-exports.getLocationById = async (req, res) => {
+export const getLocationById = async (req, res) => {
   const location = await prisma.localizacao.findUnique({
     where: { id: Number(req.params.id) },
     include: { itens: true }
@@ -79,7 +79,7 @@ exports.getLocationById = async (req, res) => {
   res.json(location);
 };
 
-exports.createLocation = async (req, res) => {
+export const createLocation = async (req, res) => {
   try {
     const location = await prisma.localizacao.create({ data: req.body });
     res.status(201).json(location);
@@ -88,7 +88,7 @@ exports.createLocation = async (req, res) => {
   }
 };
 
-exports.updateLocation = async (req, res) => {
+export const updateLocation = async (req, res) => {
   try {
     const location = await prisma.localizacao.update({
       where: { id: Number(req.params.id) },
@@ -100,7 +100,7 @@ exports.updateLocation = async (req, res) => {
   }
 };
 
-exports.deleteLocation = async (req, res) => {
+export const deleteLocation = async (req, res) => {
   try {
     const location = await prisma.localizacao.delete({
       where: { id: Number(req.params.id) }
@@ -112,7 +112,7 @@ exports.deleteLocation = async (req, res) => {
 };
 
 
-exports.getAllMovements = async (req, res) => {
+export const getAllMovements = async (req, res) => {
   const { itemId, osId, tipo, localId } = req.query;
   const where = {
     ...(itemId && { itemId: Number(itemId) }),
@@ -128,7 +128,7 @@ exports.getAllMovements = async (req, res) => {
   res.json(movimentacoes);
 };
 
-exports.getMovementById = async (req, res) => {
+export const getMovementById = async (req, res) => {
   const movimento = await prisma.movimentacaoEstoque.findUnique({
     where: { id: Number(req.params.id) },
     include: { item: true, usuario: true, os: true }
@@ -137,7 +137,7 @@ exports.getMovementById = async (req, res) => {
   res.json(movimento);
 };
 
-exports.createMovement = async (req, res) => {
+export const createMovement = async (req, res) => {
   try {
     const user = parseInt(req.body.usuarioId);
     const itemId = parseInt(req.body.itemId);
@@ -182,73 +182,8 @@ exports.createMovement = async (req, res) => {
   }
 };
 
-exports.getAllReservations = async (req, res) => {
-  const reservas = await prisma.reservaEstoque.findMany({
-    include: { item: true, usuario: true, os: true }
-  });
-  res.json(reservas);
-};
 
-exports.createReservation = async (req, res) => {
-  try {
-    const { itemId, osId, usuarioId, quantidade, status } = req.body;
-
-    if (!itemId || !quantidade) {
-      return res.status(400).json({ error: "Item e quantidade são obrigatórios" });
-    }
-
-    const reservaExistente = await prisma.reservaEstoque.findFirst({
-      where: {
-        itemId: Number(itemId),
-        ...(osId && { osId: Number(osId) }),
-        ...(usuarioId && { usuarioId: Number(usuarioId) }),
-        status: { in: ['PENDING', 'EFFECTIVE'] }
-      }
-    });
-
-    if (reservaExistente) {
-      return res.status(400).json({ error: "Já existe uma reserva para este item, OS e técnico." });
-    }
-
-    const { disponivel, estoqueMinimo, item } = await getAvailableStock(Number(itemId));
-    if (!item || item.ativo === false) {
-      return res.status(400).json({ error: "Item inativo ou não existe." });
-    }
-
-    const qtdNum = Number(quantidade);
-
-    // Não deixar reservar acima do disponível
-    if (qtdNum > disponivel) {
-      return res.status(400).json({ error: `Estoque insuficiente, disponível: ${disponivel}` });
-    }
-
-    // Não deixar que o saldo pós-reserva fique abaixo do mínimo
-    const saldoAposReserva = disponivel - qtdNum;
-    if (saldoAposReserva < estoqueMinimo) {
-      return res.status(400).json({
-        error: `Reserva violaria estoque mínimo. Disponível: ${disponivel}, mínimo: ${estoqueMinimo}, saldo após: ${saldoAposReserva}`
-      });
-    }
-
-    const reserva = await prisma.reservaEstoque.create({
-      data: {
-        itemId: Number(itemId),
-        osId: osId ? Number(osId) : null,
-        usuarioId: usuarioId ? Number(usuarioId) : null,
-        quantidade: qtdNum,
-        status: status || 'PENDING',
-      }
-    });
-
-    res.status(201).json(reserva);
-
-  } catch (e) {
-    console.log(e, 'erro');
-    res.status(400).json({ error: e.message });
-  }
-};
-
-async function getAvailableStock(itemId) {
+export async function getAvailableStock(itemId) {
   const item = await prisma.itemEstoque.findUnique({ where: { id: itemId } });
   if (!item) return 0;
 
@@ -263,14 +198,14 @@ async function getAvailableStock(itemId) {
   return item.quantidade - reservadas;
 }
 
-exports.getAllReservations = async (req, res) => {
+export const getAllReservations = async (req, res) => {
   const reservas = await prisma.reservaEstoque.findMany({
     include: { item: true, usuario: true, os: true }
   });
   res.json(reservas);
 };
 
-exports.createReservation = async (req, res) => {
+export const createReservation = async (req, res) => {
   try {
     const { itemId, osId, usuarioId } = req.body;
     const quantidade = Number(req.body.quantidade);
@@ -319,7 +254,7 @@ exports.createReservation = async (req, res) => {
   }
 };
 
-exports.updateReservationStatus = async (req, res) => {
+export const updateReservationStatus = async (req, res) => {
   try {
     const reserva = await prisma.reservaEstoque.update({
       where: { id: Number(req.params.id) },
@@ -331,7 +266,7 @@ exports.updateReservationStatus = async (req, res) => {
   }
 };
 
-exports.getLowStockAlerts = async (req, res) => {
+export const getLowStockAlerts = async (req, res) => {
   const items = await prisma.itemEstoque.findMany({
     where: { ativo: true, quantidade: { lt: prisma.itemEstoque.fields.estoqueMinimo } }
   });

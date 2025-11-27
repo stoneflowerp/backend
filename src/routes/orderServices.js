@@ -14,8 +14,9 @@ router.get('/summary', authenticate, controller.getOrdersSummary);
 router.get('/getOrderServiceById/:id', authenticate, controller.getOrderById);
 router.post('/createOrder', authenticate, controller.createOrder);
 router.put('/updateOrder/:id', authenticate, controller.updateOrder);
-// router.post("/finishOrder/:id", authenticate, controller);
+router.post("/finishOrder/:id", authenticate, controller.finishOrder);
 router.delete('/deleteOrder/:id', authenticate, controller.deleteOrder);
-router.get('/billing/summary', controllerBilling.getOrdersBillingSummary); // NOVO
+router.get('/billing/summary', authenticate, controllerBilling.getOrdersBillingSummary);
+router.post('/:id/location', authenticate, controller.checkInOrder); // NOVO
 
 module.exports = router;
