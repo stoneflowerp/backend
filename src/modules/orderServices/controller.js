@@ -12,7 +12,7 @@ exports.getAllOrders = async (req, res) => {
     where,
     include: {
       client: true,
-      equipmentList: { include: { equipment: true }},
+      equipmentList: { include: { equipment: true } },
       technician: true,
       evidences: true,
       notes: true,
@@ -33,7 +33,7 @@ exports.getOrderById = async (req, res) => {
     where: { id },
     include: {
       client: true,
-      equipmentList: { include: { equipment: true }},
+      equipmentList: { include: { equipment: true } },
       technician: true,
       evidences: true,
       notes: true,
@@ -45,12 +45,14 @@ exports.getOrderById = async (req, res) => {
 };
 
 exports.createOrder = async (req, res) => {
-  if (!['ADMIN', 'SALES'].includes(req.user.role)) return res.status(403).send('Acesso negado');
+  if (!['ADMIN', 'SALES'].includes(req.user.role)) {
+    return res.status(403).send('Acesso negado');
+  }
 
   const {
     clientId,
     unit,
-    equipmentId,        // vem do front
+    equipmentId,
     description,
     entryCondition,
     checklist,
@@ -59,14 +61,47 @@ exports.createOrder = async (req, res) => {
     scheduledFor,
     slaDeadline,
     billingValue,
-    orderTypeId,        // tipo da OS
-    physicalNumber      // NOVO: número físico da OS (papel/sistema antigo)
+    orderTypeId,
+    physicalNumber, // vindo do front (quando digitado manualmente)
   } = req.body;
 
   try {
+    // ==== carrega configurações de numeração física ====
+    const settings = await prisma.systemSetting.findMany({
+      where: { key: { in: ['OS_PHYSICAL_AUTO', 'OS_PHYSICAL_NEXT'] } },
+    });
+    const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));
+    const auto = map.OS_PHYSICAL_AUTO === 'true';
+    let nextNumber = map.OS_PHYSICAL_NEXT ? Number(map.OS_PHYSICAL_NEXT) : null;
+
+    let physicalNumberToSave = physicalNumber || null;
+
+    if (auto) {
+      if (!nextNumber) {
+        return res.status(400).json({
+          error:
+            'Configure o próximo número físico em Configurações do Sistema.',
+        });
+      }
+
+      // gera automaticamente o número físico
+      physicalNumberToSave = String(nextNumber);
+
+      // incrementa o próximo número físico
+      await prisma.systemSetting.upsert({
+        where: { key: 'OS_PHYSICAL_NEXT' },
+        update: { value: String(nextNumber + 1) },
+        create: { key: 'OS_PHYSICAL_NEXT', value: String(nextNumber + 1) },
+      });
+    }
+
+    // número interno continua como antes
+    const internalNumber = await gerarNumeroOS();
+
     const order = await prisma.orderService.create({
       data: {
-        number: physicalNumber || await gerarNumeroOS(), // se vier físico usa ele, senão gera
+        number: internalNumber,           // número interno do sistema
+        physicalNumber: physicalNumberToSave, // número físico (bloco/Imetro)
         clientId,
         unit,
         description,
@@ -79,16 +114,28 @@ exports.createOrder = async (req, res) => {
         billingValue,
         typeId: orderTypeId || null,
         equipmentId: equipmentId || null,
-        statusHistory: { create: { status: 'OPEN', changedBy: req.user.id } }
-      }
+        statusHistory: {
+          create: { status: 'OPEN', changedBy: req.user.id },
+        },
+      },
     });
 
     res.status(201).json(order);
   } catch (err) {
     console.error(err);
-    res.status(400).json({ error: 'Erro ao criar OS.', detail: err });
+    res
+      .status(400)
+      .json({ error: 'Erro ao criar OS.', detail: err?.message || err });
   }
 };
+
+// manter como está:
+async function gerarNumeroOS() {
+  const last = await prisma.orderService.findFirst({
+    orderBy: { id: 'desc' },
+  });
+  return last ? `OS-${last.id + 1}` : 'OS-1';
+}
 
 
 exports.updateOrder = async (req, res) => {
@@ -125,9 +172,28 @@ exports.deleteOrder = async (req, res) => {
   res.json({ success: true });
 };
 
-async function gerarNumeroOS() {
-  const last = await prisma.orderService.findFirst({
-    orderBy: { id: 'desc' }
-  });
-  return last ? `OS-${last.id + 1}` : 'OS-1';
-}
+// GET /orders/summary
+exports.getOrdersSummary = async (req, res) => {
+  try {
+    const [total, open, inProgress, finished] = await Promise.all([
+      prisma.orderService.count(),
+      prisma.orderService.count({ where: { status: 'OPEN' } }),
+      prisma.orderService.count({ where: { status: 'IN_PROGRESS' } }),
+      prisma.orderService.count({ where: { status: 'FINISHED' } }),
+    ]);
+
+    return res.json({
+      total,
+      open,
+      inProgress,
+      finished,
+    });
+  } catch (err) {
+    console.error(err);
+    return res
+      .status(400)
+      .json({ error: 'Erro ao obter resumo de ordens de serviço.' });
+  }
+};
+
+
