@@ -28,6 +28,17 @@ app.get('/debug/db', async (req, res) => {
   }
 });
 
+const bcrypt = require('bcrypt');
+
+app.post('/debug/bcrypt', async (req, res) => {
+  const { password, hash } = req.body;
+  const t0 = Date.now();
+  const ok = await bcrypt.compare(password, hash);
+  const t1 = Date.now();
+  res.json({ ok, ms: t1 - t0 });
+});
+
+
 app.use(express.json());
 app.use('/clients', require('./src/routes/clients'));
 app.use('/orders', require('./src/routes/orderServices'));
