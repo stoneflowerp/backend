@@ -7,7 +7,7 @@ exports.register = async (req, res) => {
   const { name, email, password, role } = req.body;
   if (req.user?.role !== 'ADMIN') return res.status(403).send('Acesso negado');
 
-  const hash = await bcrypt.hash(password, 10);
+  const hash = await bcrypt.hash(password, 8);
 
   try {
     const user = await prisma.user.create({
