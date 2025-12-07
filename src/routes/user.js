@@ -8,7 +8,7 @@ router.get('/getAllUsers', authenticate, authorize(['ADMIN']), ctrl.getAllUsers)
 router.get('/getUserByid/:id', authenticate, authorize(['ADMIN']), ctrl.getUserById);
 router.get('/technicians', authenticate, authorize(['ADMIN']), ctrl.getTechnicians);
 router.put('/updateUser/:id', authenticate, authorize(['ADMIN']), ctrl.updateUser);
-router.delete('/deletUser/:id', authenticate, authorize(['ADMIN']), ctrl.deleteUser);
+router.delete('/deleteUser/:id', authenticate, authorize(['ADMIN']), ctrl.deleteUser);
 
 //Comissoes
 router.put('/comission/:id/comission', authenticate, authorize(['ADMIN']), ctrl.updateTechnicianCommission);

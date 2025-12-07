@@ -50,6 +50,22 @@ app.use('/equipments', require('./src/routes/equipment'));
 app.use('/stock', require('./src/routes/stock'));
 app.use('/settings', require('./src/routes/settings'));
 app.use('/orderBilling', require('./src/routes/orderBilling'));
+app.use('/services', require('./src/routes/services'));
+app.use('/expenses', require('./src/routes/expenses'));
+app.use('/finances', require('./src/routes/finances'));
+app.use('/nfe', require('./src/routes/nfe'));
+app.use('/pix', require('./src/routes/pix'));
+app.use('/ar', require('./src/routes/ar'));
+app.use('/invoices', require('./src/routes/invoices'));
+app.use('/crm', require('./src/routes/crm'));
+app.use('/task', require('./src/routes/task'));
+app.use('/leads', require('./src/routes/leads'));
+app.use('/opportunity', require('./src/routes/opportunity'))
+app.use('/dashboard', require('./src/routes/dashboard'))
+app.use('/cnpj', require('./src/modules/clients/fetchClients'))
+app.use('/tenants', require('./src/routes/tenants'))
+
+
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`Server on ${PORT}`));

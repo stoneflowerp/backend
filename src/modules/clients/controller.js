@@ -1,56 +1,192 @@
+// controllers/clientController.js
+
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
+// ✅ Obter todos os clientes do tenant
 exports.getAllClients = async (req, res) => {
-  const clients = await prisma.client.findMany({
-    orderBy: {
-      name: 'asc',
-    },
-  });
-  res.json(clients);
-};
-
-exports.getClientById = async (req, res) => {
-  const client = await prisma.client.findUnique({
-    where: { id: Number(req.params.id) },
-    include: { leads: true, orderServices: true }
-  });
-  res.json(client);
-};
-
-exports.createClient = async (req, res) => {
-  const { addresses, contacts, ...clientData } = req.body;
-  const data = {
-    ...clientData,
-    addresses: addresses ? { create: addresses } : undefined,
-    contacts: contacts ? { create: contacts } : undefined,
-  };
-
   try {
-    const client = await prisma.client.create({ data, include: { addresses: true, contacts: true } });
-    res.json(client);
+    const tenantId = req.user?.tenantId;
+    
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
+    const clients = await prisma.client.findMany({
+      where: { tenantId },
+      include: { 
+        addresses: true, 
+        contacts: true,
+        equipment: true,
+        leads: true,
+        orderServices: true
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    res.json(clients);
   } catch (err) {
-    console.log(err);
-    res.status(400).json({ error: 'Erro ao criar cliente', details: err });
+    console.error(err);
+    res.status(500).json({ error: 'Erro ao listar clientes' });
   }
 };
 
+// ✅ Obter cliente por ID
+exports.getClientById = async (req, res) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const clientId = Number(req.params.id);
 
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
+    const client = await prisma.client.findFirst({
+      where: { 
+        id: clientId,
+        tenantId // ✅ Garantir isolamento por tenant
+      },
+      include: { 
+        addresses: true,
+        contacts: true, 
+        equipment: true,
+        leads: true, 
+        orderServices: true 
+      }
+    });
+
+    if (!client) {
+      return res.status(404).json({ error: 'Cliente não encontrado' });
+    }
+
+    res.json(client);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Erro ao buscar cliente' });
+  }
+};
+
+// ✅ Criar cliente
+exports.createClient = async (req, res) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { addresses, contacts, ...clientData } = req.body;
+
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
+    // ✅ Validar documento único por tenant
+    const existingClient = await prisma.client.findFirst({
+      where: {
+        tenantId,
+        documento: clientData.documento
+      }
+    });
+
+    if (existingClient) {
+      return res.status(400).json({ error: 'Cliente com este documento já existe' });
+    }
+
+    const data = {
+      ...clientData,
+      tenantId, // ✅ Associar ao tenant
+      addresses: addresses ? { create: addresses } : undefined,
+      contacts: contacts ? { create: contacts } : undefined,
+    };
+
+    const client = await prisma.client.create({
+      data,
+      include: { addresses: true, contacts: true }
+    });
+
+    res.status(201).json(client);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ 
+      error: 'Erro ao criar cliente', 
+      details: err.message 
+    });
+  }
+};
+
+// ✅ Atualizar cliente
 exports.updateClient = async (req, res) => {
-  const { leads, orderServices, equipment, ...safeData } = req.body;
-  delete safeData.id;
-  delete safeData.createdAt;
-  delete safeData.updatedAt;
+  try {
+    const tenantId = req.user?.tenantId;
+    const clientId = Number(req.params.id);
+    const { leads, orderServices, equipment, ...safeData } = req.body;
 
-  const client = await prisma.client.update({
-    where: { id: Number(req.params.id) },
-    data: safeData
-  });
-  res.json(client);
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
+    // ✅ Verificar se cliente pertence ao tenant
+    const existingClient = await prisma.client.findFirst({
+      where: { 
+        id: clientId,
+        tenantId
+      }
+    });
+
+    if (!existingClient) {
+      return res.status(404).json({ error: 'Cliente não encontrado' });
+    }
+
+    // ✅ Remover campos protegidos
+    delete safeData.id;
+    delete safeData.createdAt;
+    delete safeData.updatedAt;
+    delete safeData.tenantId;
+
+    const client = await prisma.client.update({
+      where: { id: clientId },
+      data: safeData,
+      include: { addresses: true, contacts: true }
+    });
+
+    res.json(client);
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ 
+      error: 'Erro ao atualizar cliente',
+      details: err.message 
+    });
+  }
 };
 
+// ✅ Deletar cliente
 exports.deleteClient = async (req, res) => {
-  await prisma.client.delete({ where: { id: Number(req.params.id) } });
-  res.json({ success: true });
-};
+  try {
+    const tenantId = req.user?.tenantId;
+    const clientId = Number(req.params.id);
 
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
+    // ✅ Verificar se cliente pertence ao tenant
+    const existingClient = await prisma.client.findFirst({
+      where: { 
+        id: clientId,
+        tenantId
+      }
+    });
+
+    if (!existingClient) {
+      return res.status(404).json({ error: 'Cliente não encontrado' });
+    }
+
+    await prisma.client.delete({
+      where: { id: clientId }
+    });
+
+    res.json({ success: true, message: 'Cliente deletado' });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ 
+      error: 'Erro ao deletar cliente',
+      details: err.message 
+    });
+  }
+};

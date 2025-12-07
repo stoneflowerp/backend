@@ -1,3 +1,5 @@
+// prisma/schema.prisma
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -12,6 +14,7 @@ datasource db {
 // ---------------------
 enum Role {
   ADMIN
+  TENANT_ADMIN
   USER
   TECHNICIAN
   SALES
@@ -26,6 +29,13 @@ enum Status {
   ATIVO
   INATIVO
   BLOQUEADO
+}
+
+enum TenantStatus {
+  ATIVO
+  INATIVO
+  SUSPENSO
+  CANCELADO
 }
 
 enum Origem {
@@ -53,7 +63,6 @@ enum OSStatus {
   PENDING
 }
 
-// Enum para tipos de campo do checklist
 enum FieldType {
   TEXT
   NUMBER
@@ -62,63 +71,156 @@ enum FieldType {
   SIGNATURE
 }
 
+enum InvoiceStatus {
+  rascunho
+  emitida
+  paga
+  pago_parcial
+  vencida
+  cancelada
+}
+
+model Task {
+  id Int @id @default(autoincrement())
+
+  tenantId Int // 🔑 novo
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  vendorId Int
+  vendor   User @relation(fields: [vendorId], references: [id])
+
+  type     String
+  priority String @default("MEDIA")
+  leadId   Int
+  lead     Lead   @relation(fields: [leadId], references: [id])
+
+  title       String
+  description String?
+  status      String  @default("TODO")
+  autoCreated Boolean @default(false)
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@map("tasks")
+}
+
+model Tenant {
+  id        Int          @id @default(autoincrement())
+  name      String       @unique
+  subdomain String?
+  domain    String?
+  status    TenantStatus @default(ATIVO)
+
+  companyName     String
+  companyDocument String  @unique
+  companyPhone    String?
+  companyEmail    String?
+
+  timezone String? @default("America/Sao_Paulo")
+  language String? @default("pt-BR")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relações
+  users           User[]
+  clients         Client[]
+  orderServices   OrderService[]
+  equipment       Equipment[]
+  leads           Lead[]
+  itemEstoque     ItemEstoque[]
+  localizacoes    Localizacao[]
+  invoices        Invoice[]
+  financialConfig FinancialConfig?
+  systemSettings  SystemSetting[]
+  orderTypes      OrderType[]
+  services        Service[] // ✅ Adicionado
+  opportunities   Opportunity[]
+  tasks           Task[]
+
+  @@index([subdomain])
+  @@index([domain])
+  @@map("tenants")
+}
+
 // ---------------------
-// MODELOS (existentes, com pequenas adaptações)
+// USER
 // ---------------------
 
 model User {
-  id                   Int                   @id @default(autoincrement())
-  name                 String
-  email                String                @unique
-  password             String
-  role                 Role                  @default(USER)
-  status               String                @default("Ativo")
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name     String
+  email    String
+  password String
+  role     Role   @default(USER)
+  status   String @default("Ativo")
+
+  // ✅ Campos de Comissão Adicionados
+  commissionPercent Float? @default(0)
+  commissionFixed   Float? @default(0)
+
+  // Relações
   leads                Lead[]                @relation("UserLeads")
-  createdAt            DateTime              @default(now())
   assignedOrders       OrderService[]        @relation("Technician")
   movimentacaoEstoques MovimentacaoEstoque[]
   reservaEstoques      ReservaEstoque[]
-  commissionPercent    Float? // ex: 0.1 = 10%, 0.2 = 20%
-  commissionFixed      Float?
   commissionPayments   CommissionPayment[]
+  expensesRegistered   Expense[]             @relation("ExpenseRegistrar") // ✅ Adicionado para Expense
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  opportunities Opportunity[]
+  tasks         Task[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([role])
+  @@map("users")
 }
 
-model CommissionPayment {
-  id           Int  @id @default(autoincrement())
-  technicianId Int
-  technician   User @relation(fields: [technicianId], references: [id])
-
-  orderServiceId Int?
-  orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
-
-  amount Float // quanto foi pago
-  paidAt DateTime @default(now())
-  notes  String?
-}
+// ---------------------
+// CLIENT
+// ---------------------
 
 model Client {
-  id            Int            @id @default(autoincrement())
-  name          String
-  email         String?
-  phone         String?
-  tipoPessoa    TipoPessoa     @default(PJ)
-  documento     String?
-  razaoSocial   String?
-  nomeFantasia  String?
-  inscEstadual  String?
-  notes         String?
-  status        Status         @default(ATIVO)
-  origem        String?
-  segmento      String?
-  dateOfBirth   DateTime?
-  addresses     Address[]
-  contacts      Contact[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  updatedBy     Int?
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name         String
+  email        String?
+  phone        String?
+  tipoPessoa   TipoPessoa @default(PJ)
+  documento    String?
+  razaoSocial  String?
+  nomeFantasia String?
+  inscEstadual String?
+  notes        String?
+  status       Status     @default(ATIVO)
+  origem       String?
+  segmento     String?
+  dateOfBirth  DateTime?
+
+  addresses Address[]
+  contacts  Contact[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  updatedBy Int?
+
   leads         Lead[]
   orderServices OrderService[]
   equipment     Equipment[]
+
+  @@unique([tenantId, documento])
+  @@index([tenantId])
+  @@index([status])
+  @@map("clients")
 }
 
 model Address {
@@ -131,7 +233,9 @@ model Address {
   zipCode    String
   tag        String?
   clientId   Int
-  client     Client  @relation(fields: [clientId], references: [id])
+  client     Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("addresses")
 }
 
 model Contact {
@@ -141,87 +245,129 @@ model Contact {
   position String?
   phone    String?
   clientId Int
-  client   Client  @relation(fields: [clientId], references: [id])
+  client   Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("contacts")
 }
 
+// ---------------------
+// LEAD
+// ---------------------
+
 model Lead {
-  id         Int        @id @default(autoincrement())
-  clientId   Int?
-  client     Client?    @relation(fields: [clientId], references: [id])
-  status     LeadStatus @default(NEW)
-  assignedTo Int?
-  owner      User?      @relation("UserLeads", fields: [assignedTo], references: [id])
-  notes      Note[]
-  createdAt  DateTime   @default(now())
+  id               Int           @id @default(autoincrement())
+  tenantId         Int
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  clientId         Int?
+  client           Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  status           LeadStatus    @default(NEW)
+  assignedTo       Int?
+  owner            User?         @relation("UserLeads", fields: [assignedTo], references: [id], onDelete: SetNull)
+  notes            Note[]
+  createdAt        DateTime      @default(now())
+  email            String?
+  phone            String?
+  company          String?
+  segmento         String?
+  origem           String?
+  ticketPotencial  Float?
+  score            Int           @default(0)
+  scoreBand        String        @default("media")
+  scoreReason      String?
+  scoredAt         DateTime?
+  nextActionType   String?
+  nextActionDate   DateTime?
+  nextActionReason String?
+  lastContactAt    DateTime?
+  contactCount     Int           @default(0)
+  tasks            Task[]
+  opportunities    Opportunity[]
+
+  @@map("leads")
 }
 
 model Note {
   id             Int           @id @default(autoincrement())
   text           String
   leadId         Int
-  lead           Lead          @relation(fields: [leadId], references: [id])
+  lead           Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
   createdAt      DateTime      @default(now())
-  orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
+  orderService   OrderService? @relation(fields: [orderServiceId], references: [id], onDelete: SetNull)
   orderServiceId Int?
+
+  @@map("notes")
 }
 
 // ---------------------
-// NOVOS MODELOS para Checklist configurável
+// ORDER TYPE & CHECKLIST
 // ---------------------
 
 model OrderType {
-  id        Int      @id @default(autoincrement())
-  name      String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now())
-  checklistTemplate Json
-  checklist ChecklistItem[]
-  orders      OrderService[]
-  description String?
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name              String
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  checklistTemplate Json?
+  checklist         ChecklistItem[]
+  orders            OrderService[]
+  description       String?
   safetyInfo        Json?
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("order_types")
 }
 
 model ChecklistItem {
   id          Int       @id @default(autoincrement())
   orderTypeId Int
-  orderType   OrderType @relation(fields: [orderTypeId], references: [id])
+  orderType   OrderType @relation(fields: [orderTypeId], references: [id], onDelete: Cascade)
   question    String
   fieldType   FieldType
   required    Boolean   @default(false)
-  order       Int       @default(0) // posição/ordenacao
+  order       Int       @default(0)
+
+  @@map("checklist_items")
 }
 
 // ---------------------
-// MODELO PRINCIPAL (OrderService) — adaptado
+// ORDER SERVICE
 // ---------------------
 
 model OrderService {
-  id        Int      @id @default(autoincrement())
-  number    String   @unique
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  number    String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   status    OSStatus @default(OPEN)
+  nfeStatus String?
 
-  // Tipo configurável que referencia checklist
   typeId Int?
-  type   OrderType? @relation(fields: [typeId], references: [id])
+  type   OrderType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
 
   clientId Int
-  client   Client @relation(fields: [clientId], references: [id])
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   unit          String?
-  equipment     Equipment?         @relation(fields: [equipmentId], references: [id])
+  equipmentId   Int?
+  equipment     Equipment?         @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
   equipmentList EquipmentOnOrder[]
 
-  description    String
-  entryCondition String?
-
-  // Respostas dinâmicas do checklist (JSON)
+  description        String
+  entryCondition     String?
   checklistResponses Json?
+  opportunityId      Int?
+  opportunity        Opportunity? @relation("OpportunityOrders", fields: [opportunityId], references: [id], onDelete: SetNull)
 
   notes      Note[]
   assignedTo Int?
-  technician User?  @relation("Technician", fields: [assignedTo], references: [id])
+  technician User?  @relation("Technician", fields: [assignedTo], references: [id], onDelete: SetNull)
 
   contractId           Int?
   scheduledFor         DateTime?
@@ -233,7 +379,6 @@ model OrderService {
   slaDeadline          DateTime?
   billingValue         Float?
   statusHistory        StatusHistory[]
-  equipmentId          Int?
   movimentacaoEstoques MovimentacaoEstoque[]
   reservaEstoques      ReservaEstoque[]
   commissionPayments   CommissionPayment[]
@@ -242,23 +387,59 @@ model OrderService {
   physicalNumber       String?
   orderParts           OrderPart[]
   startedAt            DateTime?
-  startLocation        Json?     
-}
+  startLocation        Json?
+  serviceItems         OrderServiceItem[]
+  expenses             Expense[]
+  invoices             Invoice[]
 
-// ---------------------
-// EVIDENCE e relacionamentos existentes (mantidos)
-// ---------------------
+  @@unique([tenantId, number])
+  @@index([tenantId])
+  @@index([clientId])
+  @@index([status])
+  @@map("order_services")
+}
 
 model EquipmentOnOrder {
   id             Int          @id @default(autoincrement())
   orderServiceId Int
   equipmentId    Int
-  orderService   OrderService @relation(fields: [orderServiceId], references: [id])
-  equipment      Equipment    @relation(fields: [equipmentId], references: [id])
+  orderService   OrderService @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
+  equipment      Equipment    @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@unique([orderServiceId, equipmentId])
+  @@map("equipment_on_orders")
 }
 
+// ---------------------
+// COMMISSION PAYMENT
+// ---------------------
+
+model CommissionPayment {
+  id           Int  @id @default(autoincrement())
+  technicianId Int
+  technician   User @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  orderServiceId Int?
+  orderService   OrderService? @relation(fields: [orderServiceId], references: [id], onDelete: SetNull)
+
+  amount       Float
+  paidAt       DateTime @default(now())
+  notes        String?
+  registeredBy Int? // ✅ Adicionado
+  createdAt    DateTime @default(now()) // ✅ Adicionado
+
+  @@map("commission_payments")
+}
+
+// ---------------------
+// EQUIPMENT
+// ---------------------
+
 model Equipment {
-  id       Int     @id @default(autoincrement())
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   name     String
   tipo     String?
   brand    String?
@@ -280,23 +461,27 @@ model Equipment {
   proximaCalibracao DateTime?
   proximaManutencao DateTime?
 
-  // se não quiser mais, APAGA este campo:
-  // inmetro       String?
-
   clientId      Int
-  client        Client             @relation(fields: [clientId], references: [id])
+  client        Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
   orders        EquipmentOnOrder[]
   orderServices OrderService[]
+
+  @@unique([tenantId, serial])
+  @@index([tenantId])
+  @@index([clientId])
+  @@map("equipment")
 }
 
 model Evidence {
   id             Int           @id @default(autoincrement())
   url            String
   type           String?
-  orderService   OrderService? @relation(fields: [orderServiceId], references: [id])
   orderServiceId Int?
+  orderService   OrderService? @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
   uploadedAt     DateTime      @default(now())
   uploadedBy     Int?
+
+  @@map("evidences")
 }
 
 model StatusHistory {
@@ -305,99 +490,346 @@ model StatusHistory {
   status         OSStatus
   changedAt      DateTime     @default(now())
   changedBy      Int?
-  orderService   OrderService @relation(fields: [orderServiceId], references: [id])
+  orderService   OrderService @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
+
+  @@map("status_histories")
 }
 
+// ---------------------
+// ESTOQUE
+// ---------------------
+
 model ItemEstoque {
-  id               Int                   @id @default(autoincrement())
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   nome             String
   descricao        String?
-  sku              String?               @unique
+  sku              String?
   categoria        String?
-  unidade          String? // un, kg, m, etc.
+  unidade          String?
   quantidade       Int                   @default(0)
   estoqueMinimo    Int                   @default(0)
   ativo            Boolean               @default(true)
-  localizacaoAtual Localizacao?          @relation(fields: [localizacaoId], references: [id])
   localizacaoId    Int?
+  localizacaoAtual Localizacao?          @relation(fields: [localizacaoId], references: [id], onDelete: SetNull)
   movimentacoes    MovimentacaoEstoque[]
   reservaEstoques  ReservaEstoque[]
   orderParts       OrderPart[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
+  @@map("item_estoques")
 }
 
 model Localizacao {
-  id    Int           @id @default(autoincrement())
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   nome  String
-  tipo  String? // "Almoxarifado", "Veículo", "Técnico", "Obra", etc.
+  tipo  String?
   itens ItemEstoque[]
+
+  @@unique([tenantId, nome])
+  @@index([tenantId])
+  @@map("localizacoes")
 }
 
 model MovimentacaoEstoque {
-  id             Int           @id @default(autoincrement())
-  itemId         Int
-  item           ItemEstoque   @relation(fields: [itemId], references: [id])
-  tipo           String // 'entrada', 'saida', 'reserva', 'ajuste', 'baixa-por-OS'
-  quantidade     Int
-  usuarioId      Int?
-  usuario        User?         @relation(fields: [usuarioId], references: [id])
-  dataHora       DateTime      @default(now())
-  observacao     String?
-  osId           Int? // para vincular baixa automática à OS se aplicável
-  os             OrderService? @relation(fields: [osId], references: [id])
-  localOrigemId  Int?
-  localDestinoId Int?
+  id         Int           @id @default(autoincrement())
+  itemId     Int
+  item       ItemEstoque   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tipo       String
+  quantidade Int
+  usuarioId  Int?
+  usuario    User?         @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  dataHora   DateTime      @default(now())
+  observacao String?
+  osId       Int?
+  os         OrderService? @relation(fields: [osId], references: [id], onDelete: SetNull)
+
+  @@map("movimentacao_estoques")
 }
 
 model ReservaEstoque {
-  id         Int           @id @default(autoincrement())
-  itemId     Int
-  item       ItemEstoque   @relation(fields: [itemId], references: [id])
-  usuarioId  Int
-  usuario    User          @relation(fields: [usuarioId], references: [id])
-  osId       Int?
-  os         OrderService? @relation(fields: [osId], references: [id])
-  quantidade Int
-  status     String // 'PENDENTE', 'EFETIVADA', 'CANCELADA'
-  data       DateTime      @default(now())
+  id           Int           @id @default(autoincrement())
+  itemId       Int
+  item         ItemEstoque   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  usuarioId    Int
+  usuario      User          @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  osId         Int?
+  os           OrderService? @relation(fields: [osId], references: [id], onDelete: SetNull)
+  quantidade   Int
+  status       String
+  criadoEm     DateTime      @default(now()) // ✅ Renomeado/Padronizado
+  atualizadoEm DateTime      @updatedAt // ✅ Adicionado
+
+  @@map("reserva_estoques")
 }
+
+// ---------------------
+// SISTEMA
+// ---------------------
 
 model SystemSetting {
-  key   String @id
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  key   String
   value String
+
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@map("system_settings")
 }
 
+// ---------------------
+// PEDIDOS & PAGAMENTOS
+// ---------------------
+
 model OrderInvoice {
-  id        Int          @id @default(autoincrement())
-  orderId   Int
-  order     OrderService @relation(fields: [orderId], references: [id])
-  amount    Float
-  issueDate DateTime
-  hasNf     Boolean      @default(false)
-  nfNumber  String?
-  nfType    String? // ex: 'SERVICE'
-  notes     String?
-  createdAt DateTime     @default(now())
+  id           Int          @id @default(autoincrement())
+  orderId      Int
+  order        OrderService @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount       Float
+  issueDate    DateTime
+  hasNf        Boolean      @default(false)
+  nfNumber     String?
+  nfType       String?
+  notes        String?
+  registeredBy Int? // ✅ Adicionado
+  createdAt    DateTime     @default(now())
+
+  @@map("order_invoices")
 }
 
 model OrderPayment {
-  id        Int          @id @default(autoincrement())
-  orderId   Int
-  order     OrderService @relation(fields: [orderId], references: [id])
-  amount    Float
-  paidAt    DateTime
-  method    String?
-  notes     String?
-  createdAt DateTime     @default(now())
+  id           Int          @id @default(autoincrement())
+  orderId      Int
+  order        OrderService @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount       Float
+  paidAt       DateTime
+  method       String?
+  notes        String?
+  registeredBy Int? // ✅ Adicionado
+  createdAt    DateTime     @default(now())
+
+  @@map("order_payments")
 }
 
 model OrderPart {
-  id         Int @id @default(autoincrement())
+  id         Int      @id @default(autoincrement())
   orderId    Int
   itemId     Int
   quantidade Int
+  createdAt  DateTime @default(now())
+
+  order OrderService @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item  ItemEstoque  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@map("order_parts")
+}
+
+model Service {
+  id       Int    @id @default(autoincrement())
+  tenantId Int // ✅ Adicionado
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade) // ✅ Adicionado
+
+  name        String
+  description String?
+  category    String?
+  price       Float?
+  duration    Int?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt // ✅ Sintaxe corrigida
+
+  orderItems OrderServiceItem[]
+
+  @@unique([tenantId, name]) // ✅ Adicionado
+  @@index([tenantId]) // ✅ Adicionado
+  @@map("services")
+}
+
+model OrderServiceItem {
+  id             Int @id @default(autoincrement())
+  orderServiceId Int
+  serviceId      Int
+
+  orderService OrderService @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  quantity   Float   @default(1)
+  unitPrice  Float?
+  totalPrice Float?
+  notes      String?
 
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // ✅ Adicionado
 
-  order OrderService @relation(fields: [orderId], references: [id])
-  item  ItemEstoque  @relation(fields: [itemId], references: [id])
+  @@unique([orderServiceId, serviceId])
+  @@map("order_service_items")
+}
+
+model Expense {
+  id             Int          @id @default(autoincrement())
+  orderServiceId Int
+  orderService   OrderService @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
+
+  description String
+  amount      Float
+  date        DateTime @default(now())
+  category    String?
+
+  receiptUrl String?
+
+  registeredBy     Int?
+  registeredByUser User? @relation("ExpenseRegistrar", fields: [registeredBy], references: [id], onDelete: SetNull) // ✅ Corrigido
+
+  approved   Boolean   @default(false)
+  approvedBy Int?
+  approvedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("expenses")
+}
+
+// ---------------------
+// FINANCIAL MODULE
+// ---------------------
+
+model Invoice {
+  id       Int    @id @default(autoincrement())
+  tenantId Int
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  invoiceNumber  String
+  orderServiceId Int
+  orderService   OrderService @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
+
+  subtotal      Float @default(0)
+  expensesTotal Float @default(0)
+  taxRate       Float @default(0)
+  taxAmount     Float @default(0)
+  discount      Float @default(0)
+  total         Float
+
+  status        InvoiceStatus @default(rascunho)
+  paymentMethod String?
+  dueDate       DateTime?
+
+  nfeNumber      String?   @unique
+  nfeStatus      String?
+  nfeKey         String?
+  nfeXml         String?   @db.Text
+  danfeUrl       String?
+  protocolNumber String?
+  nfeEmittedAt   DateTime?
+
+  pixTxid      String?
+  pixQrCode    String?
+  pixCopiaCola String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  payments  Payment[]
+
+  @@index([tenantId])
+  @@index([status])
+  @@map("invoices")
+}
+
+model Payment {
+  id        Int     @id @default(autoincrement())
+  invoiceId Int
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  amount Float
+  method String   @default("PIX")
+  paidAt DateTime @default(now())
+  notes  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model FinancialConfig {
+  id       Int    @id @default(autoincrement())
+  tenantId Int    @unique
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  companyName     String
+  companyDocument String
+  companyIE       String?
+  companyState    String
+
+  taxRegime   String
+  nfeProvider String
+  nfeEnv      String
+
+  pixProvider String?
+  pixKey      String?
+
+  certificatePath String?
+  certificatePass String?
+
+  apiKey    String?
+  apiSecret String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("financial_configs")
+}
+
+model Account {
+  id            Int           @id @default(autoincrement())
+  name          String
+  cnpj          String?
+  opportunities Opportunity[]
+
+  @@map("accounts")
+}
+
+enum OpportunityStage {
+  PROSPECCAO
+  QUALIFICACAO
+  PROPOSTA
+  NEGOCIACAO
+  GANHA
+  PERDIDA
+}
+
+model Opportunity {
+  id                Int              @id @default(autoincrement())
+  title             String
+  description       String?
+  leadId            Int
+  lead              Lead             @relation(fields: [leadId], references: [id])
+  accountId         Int?
+  account           Account?         @relation(fields: [accountId], references: [id])
+  value             Float
+  probability       Float            @default(0)
+  stage             OpportunityStage @default(PROSPECCAO)
+  expectedCloseDate DateTime?
+  vendorId          Int?
+  vendor            User?            @relation(fields: [vendorId], references: [id])
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  closedAt          DateTime?
+  tenantId          Int // 🔑 NOVO
+  tenant            Tenant           @relation(fields: [tenantId], references: [id])
+  // ✅ Relação com OrderService (um-para-muitos)
+  orders            OrderService[]   @relation("OpportunityOrders")
+
+  @@index([tenantId])
+  @@map("opportunities")
 }
