@@ -4,7 +4,13 @@ const stockController = require('../inventory/controller');
 
 exports.getAllOrders = async (req, res) => {
   const { clientId, status, assignedTo } = req.query;
-  const where = {};
+  const tenantId = req.user?.tenantId;
+  if (!tenantId) {
+     return res.status(400).json({ error: 'TenantId não encontrado' });
+  }
+  const where = {
+    tenantId,
+  };
   if (clientId) where.clientId = Number(clientId);
   if (status) where.status = status;
   if (assignedTo) where.assignedTo = Number(assignedTo);
@@ -24,7 +30,16 @@ exports.getAllOrders = async (req, res) => {
 };
 
 exports.getOrdersTypes = async (req, res) => {
-  const orderTypes = await prisma.orderType.findMany();
+  const tenantId = req.user?.tenantId;
+  if (!tenantId) {
+     return res.status(400).json({ error: 'TenantId não encontrado' });
+  }
+  const where = {
+    tenantId,
+  };
+  const orderTypes = await prisma.orderType.findMany({
+    where
+  });
   res.json(orderTypes);
 }
 
@@ -52,6 +67,12 @@ exports.createOrder = async (req, res) => {
   if (!['ADMIN', 'SALES'].includes(req.user.role)) {
     return res.status(403).send('Acesso negado');
   }
+
+  const tenantId = req.user?.tenantId;
+
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
 
   const {
     clientId,
@@ -113,6 +134,7 @@ exports.createOrder = async (req, res) => {
     // Criar OS com os serviços (OrderServiceItem) já com preço
     const order = await prisma.orderService.create({
       data: {
+        tenantId,
         number: internalNumber,           // número interno do sistema
         physicalNumber: physicalNumberToSave, // número físico (bloco/Imetro)
         clientId,
@@ -226,6 +248,12 @@ exports.createOrderType = async (req, res) => {
     return res.status(403).send('Acesso negado');
   }
 
+  const tenantId = req.user?.tenantId;
+
+  if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
   const {
     name,
     description,
@@ -259,6 +287,7 @@ exports.createOrderType = async (req, res) => {
 
     const orderType = await prisma.orderType.create({
       data: {
+        tenantId,
         name,
         description: description || null,
         checklistTemplate, // campo Json no Prisma

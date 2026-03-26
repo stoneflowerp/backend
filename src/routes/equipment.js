@@ -3,7 +3,7 @@ const router = express.Router();
 const ctrl = require('../modules/equipment/controller');
 const { authenticate, authorize } = require('../modules/auth/middleware/middleware');
 
-router.post('/createEquipment', authenticate, authorize(['ADMIN']), ctrl.createEquipment);
+router.post('/createEquipment', authenticate, authorize(['ADMIN']), ctrl.createDevice);
 router.get('/getAllEquipments', authenticate, ctrl.getAllEquipments);
 router.get('/getEquipmentById/:id', authenticate, ctrl.getEquipmentById);
 router.get('/getEquipmentsByClientId', authenticate, ctrl.getEquipmentsByClient);

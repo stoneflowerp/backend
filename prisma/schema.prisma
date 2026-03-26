@@ -440,33 +440,23 @@ model Equipment {
   tenantId Int
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  name     String
-  tipo     String?
-  brand    String?
-  model    String?
-  serial   String
-  status   String? @default("ACTIVE")
-  location String?
-
-  capacidade      String?
-  divisao         String?
-  anoFabricacao   Int?
-  registroInmetro String?
-
+  name          String
+  tipo          String?
+  brand         String?
+  model         String?
+  status        String?   @default("ACTIVE")
+  location      String?
+  imei          String
   dataAquisicao DateTime?
   valorCompra   Float?
   fotoUrl       String?
-
-  ultimaCalibracao  DateTime?
-  proximaCalibracao DateTime?
-  proximaManutencao DateTime?
-
+  dataEntrada   DateTime?
   clientId      Int
   client        Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
   orders        EquipmentOnOrder[]
   orderServices OrderService[]
 
-  @@unique([tenantId, serial])
+  @@unique([tenantId, imei])
   @@index([tenantId])
   @@index([clientId])
   @@map("equipment")

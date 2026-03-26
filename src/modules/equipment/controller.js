@@ -104,8 +104,7 @@ exports.getEquipmentById = async (req, res) => {
   }
 };
 
-// ✅ Criar equipamento
-exports.createEquipment = async (req, res) => {
+exports.createDevice = async (req, res) => {
   try {
     const tenantId = req.user?.tenantId;
 
@@ -118,50 +117,26 @@ exports.createEquipment = async (req, res) => {
       tipo,
       brand,
       model,
-      serial,
+      imei,
       status,
-      location,
-      clientId,
-      capacidade,
-      divisao,
-      anoFabricacao,
-      registroInmetro,
-      dataAquisicao,
-      valorCompra,
+      // observacoes,
+      dataEntrada,
       fotoUrl,
-      ultimaCalibracao,
-      proximaCalibracao,
-      proximaManutencao,
+      clientId,
     } = req.body;
 
-    // ✅ Validar campos obrigatórios
-    if (!name || !serial) {
-      return res.status(400).json({ 
-        error: 'Nome e serial são obrigatórios' 
+    if (!name) {
+      return res.status(400).json({
+        error: 'Nome do aparelho é obrigatório',
       });
     }
 
-    // ✅ Verificar se serial é único por tenant
-    const existingEquipment = await prisma.equipment.findFirst({
-      where: {
-        tenantId,
-        serial
-      }
-    });
-
-    if (existingEquipment) {
-      return res.status(400).json({ 
-        error: 'Já existe um equipamento com este serial nesta empresa' 
-      });
-    }
-
-    // ✅ Se informou clientId, verificar se cliente pertence ao tenant
     if (clientId) {
       const client = await prisma.client.findFirst({
         where: {
           id: Number(clientId),
-          tenantId
-        }
+          tenantId,
+        },
       });
 
       if (!client) {
@@ -169,42 +144,33 @@ exports.createEquipment = async (req, res) => {
       }
     }
 
-    // ✅ Criar equipamento com tenantId
-    const equipment = await prisma.equipment.create({
+    const device = await prisma.equipment.create({
       data: {
         tenantId,
         name,
         tipo: tipo || null,
         brand: brand || null,
         model: model || null,
-        serial,
+        imei: imei || null,
         status: status || 'ACTIVE',
-        location: location || null,
-        clientId: clientId ? Number(clientId) : null,
-        capacidade: capacidade || null,
-        divisao: divisao || null,
-        anoFabricacao: anoFabricacao ? Number(anoFabricacao) : null,
-        registroInmetro: registroInmetro || null,
-        dataAquisicao: dataAquisicao ? new Date(dataAquisicao) : null,
-        valorCompra: valorCompra ? Number(valorCompra) : null,
+        // observacoes: observacoes || null,
+        dataEntrada: dataEntrada ? new Date(dataEntrada) : null,
         fotoUrl: fotoUrl || null,
-        ultimaCalibracao: ultimaCalibracao ? new Date(ultimaCalibracao) : null,
-        proximaCalibracao: proximaCalibracao ? new Date(proximaCalibracao) : null,
-        proximaManutencao: proximaManutencao ? new Date(proximaManutencao) : null,
+        clientId: Number(clientId),
       },
       include: {
         client: {
-          select: { id: true, name: true }
-        }
-      }
+          select: { id: true, name: true },
+        },
+      },
     });
 
-    res.status(201).json(equipment);
+    res.status(201).json(device);
   } catch (err) {
     console.error(err);
-    res.status(400).json({ 
-      error: 'Erro ao criar equipamento', 
-      details: err.message 
+    res.status(400).json({
+      error: 'Erro ao criar aparelho',
+      details: err.message,
     });
   }
 };

@@ -95,9 +95,9 @@ exports.login = async (req, res) => {
 
     if (!senhaValida) return res.status(401).json({ error: 'Senha inválida.' });
 
-    if (!process.env.JWT_SECRET) {
-      return res.status(500).json({ error: 'JWT_SECRET não configurado no .env.' });
-    }
+    // if (process.env.JWT_SECRET) {
+    //   return res.status(500).json({ error: 'JWT_SECRET não configurado no .env.' });
+    // }
 
     // ✅ INCLUI informações completas do tenant no token
     const token = jwt.sign(
