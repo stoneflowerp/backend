@@ -70,41 +70,44 @@ exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    let tenant = null;
-    try {
-      tenant = await resolveTenantFromRequest(req);
-    } catch (err) {
-      return res.status(err.status || 400).json({ error: err.message || 'Erro ao resolver tenant' });
-    }
-
-    if (!tenant) {
-      return res.status(400).json({ error: 'É necessário informar tenantId ou subdomain para autenticar.' });
-    }
-
     const t0 = Date.now();
-    const user = await prisma.user.findFirst({ where: { email, tenantId: tenant.id } });
+
+    // 🔥 Busca usuário pelo email + já traz o tenant junto
+    const user = await prisma.user.findFirst({
+      where: { email },
+      include: { tenant: true }
+    });
+
     const t1 = Date.now();
 
-    if (!user) return res.status(401).json({ error: 'Usuário não encontrado.' });
+    if (!user) {
+      return res.status(401).json({ error: 'Usuário não encontrado.' });
+    }
 
     const t2 = Date.now();
+
     const senhaValida = await bcrypt.compare(password, user.password);
+
     const t3 = Date.now();
 
     console.log('login timing => findUser:', t1 - t0, 'ms | bcrypt:', t3 - t2, 'ms');
 
-    if (!senhaValida) return res.status(401).json({ error: 'Senha inválida.' });
+    if (!senhaValida) {
+      return res.status(401).json({ error: 'Senha inválida.' });
+    }
 
-    // if (process.env.JWT_SECRET) {
-    //   return res.status(500).json({ error: 'JWT_SECRET não configurado no .env.' });
-    // }
+    const tenant = user.tenant;
 
-    // ✅ INCLUI informações completas do tenant no token
+    if (!tenant) {
+      return res.status(500).json({ error: 'Usuário sem tenant vinculado.' });
+    }
+
+    // 🔐 Geração do token com dados do tenant
     const token = jwt.sign(
       {
         id: user.id,
         role: user.role,
-        tenantId: user.tenantId,
+        tenantId: tenant.id,
         tenantName: tenant.name,
         tenantDocument: tenant.companyDocument,
         tenantCompanyName: tenant.companyName
@@ -113,7 +116,7 @@ exports.login = async (req, res) => {
       { expiresIn: '1d' }
     );
 
-    // ✅ RETORNA dados do tenant junto com o usuário
+    // ✅ Resposta completa
     res.json({
       token,
       user: {
@@ -121,7 +124,7 @@ exports.login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        tenantId: user.tenantId
+        tenantId: tenant.id
       },
       tenant: {
         id: tenant.id,
@@ -134,6 +137,7 @@ exports.login = async (req, res) => {
         language: tenant.language
       }
     });
+
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Erro ao processar login' });
