@@ -9,7 +9,6 @@ const prisma = new PrismaClient();
 async function listLeads(req, res) {
   try {
     const tenantId = req.user?.tenantId;
-    console.log(req.user, 'tenant')
     if (!tenantId) {
       return res.status(400).json({ error: 'TenantId não encontrado' });
     }

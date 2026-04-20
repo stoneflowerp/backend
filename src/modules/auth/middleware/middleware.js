@@ -62,8 +62,6 @@ export async function resolveTenant(req) {
 
 // ✅ Middleware de autenticação aprimorado
 export async function authenticate(req, res, next) {
-  console.log('🔐 VERIFICANDO AUTH em:', req.method, req.path);
-  console.log('📌 Headers recebidos:', req.headers.authorization);
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {

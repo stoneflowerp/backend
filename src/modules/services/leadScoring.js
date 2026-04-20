@@ -20,8 +20,6 @@ async function scoreLeadWithAI(lead) {
       };
     }
 
-    console.log('🤖 Chamando Groq para scoring...');
-
     const response = await axios.post(
       'https://api.groq.com/openai/v1/chat/completions',
       {
@@ -62,7 +60,6 @@ Retorne APENAS JSON:
     );
 
     const content = response.data.choices[0].message.content;
-    console.log('✅ Resposta:', content);
 
     let result = { score: 60, reason: 'Padrão', band: 'media' };
 
@@ -156,7 +153,6 @@ async function batchLeadScoring(leadIds) {
     }
   }
 
-  console.log(`✅ Completo: ${results.filter(r => r.success).length}/${leadIds.length}`);
   return results;
 }
 

@@ -3,7 +3,6 @@ const { prisma } = require('../../utils/prisma');
 // ✅ Cria OS a partir de oportunidade GANHA (multi-tenant)
 const createOrderFromOpportunity = async (opportunity, tenantId) => {
   try {
-    console.log('🎯 Automação: Criando OS para oportunidade GANHA:', opportunity.id);
 
     let clientId = null;
     let clientName = 'Cliente da Oportunidade';
@@ -37,7 +36,6 @@ const createOrderFromOpportunity = async (opportunity, tenantId) => {
         });
         if (client) clientName = client.name;
       } else if (lead?.company) {
-        console.log('⚠️ Lead não tem cliente, criando cliente genérico...');
         const newClient = await prisma.client.create({
           data: {
             tenantId, // 🔑
@@ -48,7 +46,6 @@ const createOrderFromOpportunity = async (opportunity, tenantId) => {
         });
         clientId = newClient.id;
         clientName = newClient.name;
-        console.log('✅ Cliente criado automaticamente:', clientName);
       }
     }
 
@@ -73,13 +70,6 @@ const createOrderFromOpportunity = async (opportunity, tenantId) => {
     const lastNumber = lastOrder?.number ? parseInt(lastOrder.number.split('-')[1]) : 0;
     const orderNumber = `OS-${String(lastNumber + 1).padStart(6, '0')}`;
 
-    console.log('📝 Criando OS:', {
-      number: orderNumber,
-      clientId,
-      clientName,
-      title: opportunity.title,
-    });
-
     const orderService = await prisma.orderService.create({
       data: {
         tenantId, // 🔑
@@ -92,8 +82,6 @@ const createOrderFromOpportunity = async (opportunity, tenantId) => {
         opportunityId: opportunity.id,
       },
     });
-
-    console.log('✅ OS criada automaticamente:', orderService.number, 'para cliente:', clientName);
 
     return orderService;
   } catch (err) {
@@ -124,17 +112,11 @@ exports.updateOpportunity = async (id, data, tenantId) => {
     }
 
     if (updateData.stage === 'GANHA') {
-      console.log('🚀 Disparando automação: GANHA → Criar OS');
       try {
         const order = await createOrderFromOpportunity(opportunity, tenantId);
-        console.log('✅ OS criada com sucesso:', order.number);
       } catch (err) {
         console.error('⚠️ Aviso: Falha ao criar OS automático:', err.message);
       }
-    }
-
-    if (updateData.stage === 'PERDIDA') {
-      console.log('❌ Oportunidade marcada como perdida');
     }
 
     return opportunity;

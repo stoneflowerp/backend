@@ -2,9 +2,7 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 class ARService {
-  async getARDashboard() {
-    console.log('📊 [AR] Carregando dashboard...');
-    
+  async getARDashboard() {    
     const invoices = await prisma.invoice.findMany({
       include: {
         orderService: {
@@ -76,7 +74,6 @@ class ARService {
   }
 
   async getAgingReport() {
-    console.log('📋 [AR] Gerando Aging Report...');
     
     const invoices = await prisma.invoice.findMany({
       where: { status: { not: 'cancelada' } },
@@ -113,7 +110,6 @@ class ARService {
   }
 
   async recordPayment(invoiceId, amountPaid, paymentMethod) {
-    console.log(`💰 [AR] Registrando pagamento para invoice ${invoiceId}...`);
     
     const invoice = await prisma.invoice.findUnique({
       where: { id: parseInt(invoiceId) },
