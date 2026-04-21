@@ -120,8 +120,6 @@ class ARService {
     const updated = await prisma.invoice.update({
       where: { id: parseInt(invoiceId) },
       data: {
-        amountPaid: invoice.amountPaid + amountPaid,
-        paidAt: new Date(),
         status: invoice.amountPaid + amountPaid >= invoice.total ? 'paga' : 'pago_parcial',
       },
     });

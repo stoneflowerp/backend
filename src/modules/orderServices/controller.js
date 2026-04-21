@@ -1,6 +1,135 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const stockController = require('../inventory/controller');
+const puppeteer = require("puppeteer");
+
+exports.emitirOS = async (req, res) => {
+  const id = Number(req.params.id);
+
+  try {
+    const order = await prisma.orderService.findUnique({
+      where: { id },
+      include: {
+        client: true,
+        technician: true,
+        serviceItems: { include: { service: true } },
+        expenses: true,
+        equipmentList: { include: { equipment: true } },
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: "Ordem não encontrada" });
+    }
+
+    // =========================
+    // HTML do PDF
+    // =========================
+    const html = `
+      <html>
+      <head>
+        <style>
+          body { font-family: Arial; padding: 30px; }
+          h1 { text-align: center; }
+          .section { margin-top: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+          th, td { border: 1px solid #ddd; padding: 8px; }
+          th { background: #f5f5f5; }
+        </style>
+      </head>
+      <body>
+
+        <h1>ORDEM DE SERVIÇO</h1>
+
+        <div class="section">
+          <strong>Número:</strong> ${order.number} <br/>
+          <strong>Cliente:</strong> ${order.client?.name || "-"} <br/>
+          <strong>Status:</strong> ${order.status} <br/>
+          <strong>Data:</strong> ${new Date(order.createdAt).toLocaleDateString()}
+        </div>
+
+        <div class="section">
+          <strong>Descrição:</strong>
+          <p>${order.description || "-"}</p>
+        </div>
+
+        <div class="section">
+          <strong>Serviços</strong>
+          <table>
+            <tr>
+              <th>Serviço</th>
+              <th>Qtd</th>
+              <th>Valor</th>
+              <th>Total</th>
+            </tr>
+            ${order.serviceItems.map(item => `
+              <tr>
+                <td>${item.service?.name}</td>
+                <td>${item.quantity}</td>
+                <td>R$ ${item.unitPrice}</td>
+                <td>R$ ${item.totalPrice}</td>
+              </tr>
+            `).join("")}
+          </table>
+        </div>
+
+        <div class="section">
+          <strong>Despesas</strong>
+          <table>
+            <tr>
+              <th>Descrição</th>
+              <th>Valor</th>
+            </tr>
+            ${order.expenses.map(exp => `
+              <tr>
+                <td>${exp.description}</td>
+                <td>R$ ${exp.amount}</td>
+              </tr>
+            `).join("")}
+          </table>
+        </div>
+
+        <div class="section">
+          <h3>Total: R$ ${order.billingValue || 0}</h3>
+        </div>
+
+      </body>
+      </html>
+    `;
+
+    // =========================
+    // Gerar PDF
+    // =========================
+    const browser = await puppeteer.launch();
+    const page = await browser.newPage();
+
+    await page.setContent(html, { waitUntil: "networkidle0" });
+
+    const pdfBuffer = await page.pdf({
+      format: "A4",
+      printBackground: true,
+    });
+
+    await browser.close();
+
+    // =========================
+    // Retornar PDF
+    // =========================
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename=ordem-${order.number}.pdf`,
+    });
+
+    res.send(pdfBuffer);
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      error: "Erro ao gerar PDF",
+      detail: err.message,
+    });
+  }
+};
 
 exports.getAllOrders = async (req, res) => {
   const { clientId, status, assignedTo } = req.query;

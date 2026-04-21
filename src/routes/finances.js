@@ -15,4 +15,6 @@ router.post('/:invoiceId/pdf', authenticate, controller.generatePdfInvoice);
 // REGISTRAR PAGAMENTO
 router.put('/:invoiceId/payment', authenticate, controller.registerPayment);
 
+router.get('/getAllInvoices', authenticate, controller.getAllInvoices)
+
 module.exports = router;

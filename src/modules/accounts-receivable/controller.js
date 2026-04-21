@@ -25,11 +25,23 @@ exports.recordPayment = async (req, res) => {
     const { invoiceId } = req.params;
     const { amountPaid, paymentMethod } = req.body;
 
-    if (!amountPaid || amountPaid <= 0) {
+    const id = Number(invoiceId);
+    const amount = Number(amountPaid);
+
+    if (isNaN(id)) {
+      return res.status(400).json({ error: 'ID inválido' });
+    }
+
+    if (isNaN(amount) || amount <= 0) {
       return res.status(400).json({ error: 'Valor inválido' });
     }
 
-    const result = await arService.recordPayment(invoiceId, amountPaid, paymentMethod);
+    const result = await arService.recordPayment(
+      id,
+      amount,
+      paymentMethod
+    );
+
     res.json(result);
   } catch (err) {
     console.error('❌ Erro:', err);

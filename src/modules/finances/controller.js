@@ -118,6 +118,24 @@ exports.generateInvoice = async (req, res) => {
   }
 };
 
+exports.getAllInvoices = async (req, res) => {
+  try {
+    const tenantId = req.user?.tenantId;
+
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
+
+    const invoice = await prisma.invoice.findMany({
+      where: { tenantId }
+    })
+
+     res.json(invoice);
+  } catch (err) {
+    console.error(err)
+  }
+}
+
 /**
  * GET /invoices/order/:orderId
  * Obter fatura de uma OS

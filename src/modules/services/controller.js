@@ -4,7 +4,12 @@ const prisma = new PrismaClient();
 // Listar todos os serviços
 exports.getAllServices = async (req, res) => {
   try {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
     const services = await prisma.service.findMany({
+      where: { tenantId },
       orderBy: { name: 'asc' },
     });
     return res.json(services);
@@ -17,8 +22,12 @@ exports.getAllServices = async (req, res) => {
 // Buscar serviço por ID
 exports.getServiceById = async (req, res) => {
   const id = Number(req.params.id);
+  const tenantId = req.user?.tenantId;
+  if (!tenantId) {
+    return res.status(400).json({ error: 'TenantId não encontrado' });
+  }
   try {
-    const service = await prisma.service.findUnique({ where: { id } });
+    const service = await prisma.service.findUnique({ where: { id, tenantId } });
     if (!service) return res.status(404).json({ error: 'Serviço não encontrado' });
     return res.json(service);
   } catch (err) {
@@ -40,8 +49,12 @@ exports.createService = async (req, res) => {
   }
 
   try {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
+    }
     const existing = await prisma.service.findFirst({
-      where: { name: { equals: name, mode: 'insensitive' } },
+      where: { name: { equals: name, mode: 'insensitive' }, tenantId },
     });
     if (existing) {
       return res.status(409).json({ error: 'Já existe um serviço com este nome' });
@@ -49,6 +62,7 @@ exports.createService = async (req, res) => {
 
     const newService = await prisma.service.create({
       data: {
+        tenantId,
         name,
         description: description || null,
         category: category || null,
