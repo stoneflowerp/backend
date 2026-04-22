@@ -5,7 +5,7 @@ const prisma = new PrismaClient()
 exports.listTenants = async (req, res) => {
   try {
     const tenants = await prisma.tenant.findMany({
-      where: { status: 'ATIVO' }
+      where: { status: 'ACTIVE' }
     });
     
     res.json(tenants);
