@@ -32,10 +32,10 @@ enum Status {
 }
 
 enum TenantStatus {
-  ATIVO
-  INATIVO
-  SUSPENSO
-  CANCELADO
+  TRIAL
+  ACTIVE
+  OVERDUE
+  BLOCKED
 }
 
 enum Origem {
@@ -112,7 +112,7 @@ model Tenant {
   name      String       @unique
   subdomain String?
   domain    String?
-  status    TenantStatus @default(ATIVO)
+  status    TenantStatus @default(TRIAL)
 
   companyName     String
   companyDocument String  @unique
@@ -121,6 +121,16 @@ model Tenant {
 
   timezone String? @default("America/Sao_Paulo")
   language String? @default("pt-BR")
+
+  // 💰 CONTROLE DE ASSINATURA
+  trialEndsAt     DateTime?
+  currentPeriodEnd DateTime? // vencimento da mensalidade
+  lastPaymentAt   DateTime?
+  isActive        Boolean    @default(true)
+
+  // (opcional agora, útil depois)
+  plan            String?    // BASIC, PRO, etc
+  monthlyPrice    Float?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -137,7 +147,7 @@ model Tenant {
   financialConfig FinancialConfig?
   systemSettings  SystemSetting[]
   orderTypes      OrderType[]
-  services        Service[] // ✅ Adicionado
+  services        Service[]
   opportunities   Opportunity[]
   tasks           Task[]
 
