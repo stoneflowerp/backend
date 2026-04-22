@@ -582,7 +582,8 @@ export const getAllReservations = async (req, res) => {
 export const createReservation = async (req, res) => {
   try {
     const tenantId = req.user?.tenantId;
-    const { itemId, osId, usuarioId, quantidade } = req.body;
+    const { itemId, osId, quantidade } = req.body;
+    const status = req.body.status || 'PENDING';
 
     if (!tenantId) {
       return res.status(400).json({ error: 'TenantId não encontrado' });
@@ -592,57 +593,62 @@ export const createReservation = async (req, res) => {
       return res.status(400).json({ error: 'Item e quantidade são obrigatórios' });
     }
 
-    // ✅ Verificar se item pertence ao tenant
-    const item = await prisma.itemEstoque.findFirst({
-      where: { id: Number(itemId), tenantId }
-    });
-
-    if (!item || item.ativo === false) {
-      return res.status(400).json({ error: 'Item inativo ou não existe' });
-    }
-
-    // ✅ Verificar se já existe reserva
-    const reservaExistente = await prisma.reservaEstoque.findFirst({
-      where: {
-        itemId: Number(itemId),
-        ...(osId && { osId: Number(osId) }),
-        ...(usuarioId && { usuarioId: Number(usuarioId) }),
-        status: { in: ['PENDING', 'EFFECTIVE'] }
-      }
-    });
-
-    if (reservaExistente) {
-      return res.status(400).json({
-        error: 'Já existe uma reserva ativa para este item, OS e técnico'
+    const reserva = await prisma.$transaction(async (tx) => {
+      // 🔍 Buscar item
+      const item = await tx.itemEstoque.findFirst({
+        where: { id: Number(itemId), tenantId }
       });
-    }
 
-    // ✅ Verificar disponibilidade
-    const disponivel = await getAvailableStock(Number(itemId), tenantId);
-
-    if (Number(quantidade) > disponivel) {
-      return res.status(400).json({
-        error: `Estoque insuficiente, disponível: ${disponivel}`
-      });
-    }
-
-    const reserva = await prisma.reservaEstoque.create({
-      data: {
-        itemId: Number(itemId),
-        osId: osId ? Number(osId) : null,
-        usuarioId: usuarioId ? Number(usuarioId) : null,
-        quantidade: Number(quantidade),
-        status: req.body.status || 'PENDING',
-        observacoes: req.body.observacoes || null
-      },
-      include: { 
-        item: true, 
-        usuario: true, 
-        os: true 
+      if (!item || item.ativo === false) {
+        throw new Error('Item inativo ou não existe');
       }
+
+      // 🔍 Verificar disponibilidade
+      const disponivel = await getAvailableStock(Number(itemId), tenantId);
+
+      if (Number(quantidade) > disponivel) {
+        throw new Error(`Estoque insuficiente, disponível: ${disponivel}`);
+      }
+
+      // 🔻 Se já criar como EFFECTIVE, baixa estoque
+      if (status === 'EFFECTIVE') {
+        if (item.quantidade < quantidade) {
+          throw new Error('Estoque físico insuficiente');
+        }
+
+        await tx.itemEstoque.update({
+          where: { id: item.id },
+          data: {
+            quantidade: {
+              decrement: Number(quantidade)
+            }
+          }
+        });
+      }
+
+      // 📦 Criar reserva
+      return await tx.reservaEstoque.create({
+        data: {
+          item: {
+            connect: { id: Number(itemId) }
+          },
+          usuario: {
+            connect: { id: req.user.id }
+          },
+          os: osId ? { connect: { id: Number(osId) } } : undefined,
+          quantidade: Number(quantidade),
+          status
+        },
+        include: {
+          item: true,
+          usuario: true,
+          os: true
+        }
+      });
     });
 
     res.status(201).json(reserva);
+
   } catch (err) {
     console.error(err);
     res.status(400).json({ error: err.message });
@@ -667,29 +673,60 @@ export const updateReservationStatus = async (req, res) => {
       return res.status(400).json({ error: 'Status é obrigatório' });
     }
 
-    // ✅ Verificar se reserva pertence ao tenant
-    const reserva = await prisma.reservaEstoque.findFirst({
-      where: {
-        id: reservaId,
-        item: { tenantId }
-      }
-    });
+    const updatedReserva = await prisma.$transaction(async (tx) => {
+      const reserva = await tx.reservaEstoque.findFirst({
+        where: {
+          id: reservaId,
+          item: { tenantId }
+        },
+        include: { item: true }
+      });
 
-    if (!reserva) {
-      return res.status(404).json({ error: 'Reserva não encontrada' });
-    }
-
-    const updatedReserva = await prisma.reservaEstoque.update({
-      where: { id: reservaId },
-      data: { status },
-      include: { 
-        item: true, 
-        usuario: true, 
-        os: true 
+      if (!reserva) {
+        throw new Error('Reserva não encontrada');
       }
+
+      // 🔻 PENDING → EFFECTIVE (baixa estoque)
+      if (status === 'EFFECTIVE' && reserva.status !== 'EFFECTIVE') {
+        if (reserva.item.quantidade < reserva.quantidade) {
+          throw new Error('Estoque insuficiente para efetivar reserva');
+        }
+
+        await tx.itemEstoque.update({
+          where: { id: reserva.itemId },
+          data: {
+            quantidade: {
+              decrement: reserva.quantidade
+            }
+          }
+        });
+      }
+
+      // 🔺 EFFECTIVE → CANCELLED (devolve estoque)
+      if (status === 'CANCELLED' && reserva.status === 'EFFECTIVE') {
+        await tx.itemEstoque.update({
+          where: { id: reserva.itemId },
+          data: {
+            quantidade: {
+              increment: reserva.quantidade
+            }
+          }
+        });
+      }
+
+      return await tx.reservaEstoque.update({
+        where: { id: reservaId },
+        data: { status },
+        include: {
+          item: true,
+          usuario: true,
+          os: true
+        }
+      });
     });
 
     res.json(updatedReserva);
+
   } catch (err) {
     console.error(err);
     res.status(400).json({ error: err.message });
@@ -711,17 +748,14 @@ export const getLowStockAlerts = async (req, res) => {
     }
 
     // ✅ Buscar itens com estoque abaixo do mínimo
-    const items = await prisma.itemEstoque.findMany({
-      where: {
-        tenantId,
-        ativo: true,
-        quantidade: {
-          lt: prisma.raw(`"estoqueMinimo"`)
-        }
-      },
-      include: { localizacaoAtual: true },
-      orderBy: { quantidade: 'asc' }
-    });
+    const items = await prisma.$queryRaw`
+      SELECT *
+      FROM "ItemEstoque"
+      WHERE "tenantId" = ${tenantId}
+        AND "ativo" = true
+        AND "quantidade" < "estoqueMinimo"
+      ORDER BY "quantidade" ASC
+    `;
 
     res.json(items);
   } catch (err) {
