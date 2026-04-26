@@ -594,7 +594,6 @@ export const createReservation = async (req, res) => {
     }
 
     const reserva = await prisma.$transaction(async (tx) => {
-      // 🔍 Buscar item
       const item = await tx.itemEstoque.findFirst({
         where: { id: Number(itemId), tenantId }
       });
@@ -603,7 +602,6 @@ export const createReservation = async (req, res) => {
         throw new Error('Item inativo ou não existe');
       }
 
-      // 🔍 Verificar disponibilidade
       const disponivel = await getAvailableStock(Number(itemId), tenantId);
 
       if (Number(quantidade) > disponivel) {

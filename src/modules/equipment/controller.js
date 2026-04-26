@@ -146,7 +146,7 @@ exports.createDevice = async (req, res) => {
 
     const device = await prisma.equipment.create({
       data: {
-        tenantId,
+        tenant: {connect: {id: tenantId}},
         name,
         tipo: tipo || null,
         brand: brand || null,
@@ -156,7 +156,7 @@ exports.createDevice = async (req, res) => {
         // observacoes: observacoes || null,
         dataEntrada: dataEntrada ? new Date(dataEntrada) : null,
         fotoUrl: fotoUrl || null,
-        clientId: Number(clientId),
+        client: {connect: {id: clientId}}
       },
       include: {
         client: {
