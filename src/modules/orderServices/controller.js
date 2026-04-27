@@ -315,6 +315,48 @@ exports.updateOrder = async (req, res) => {
   const id = Number(req.params.id);
   let data = { ...req.body };
 
+  // 🔁 Mapear relações corretamente
+  if (data.clientId) {
+    data.client = { connect: { id: data.clientId } };
+    delete data.clientId;
+  }
+
+  if (data.equipmentId) {
+    data.equipment = { connect: { id: data.equipmentId } };
+    delete data.equipmentId;
+  }
+
+  if (data.orderTypeId) {
+    data.type = { connect: { id: data.orderTypeId } };
+    delete data.orderTypeId;
+  }
+
+  // ✅ Corrigir nome do campo JSON
+  if (data.checklist) {
+    data.checklistResponses = data.checklist;
+    delete data.checklist;
+  }
+
+  if (data.assignedTo) {
+    data.technician = {
+      connect: { id: data.assignedTo }
+    };
+    delete data.assignedTo;
+  }
+
+  if (data.reserveItems) {
+  data.reservaEstoques = {
+    set: [] // ou create / connect dependendo da lógica
+  };
+  delete data.reserveItems;
+}
+
+  // ✅ Garantir formato de data
+  if (data.scheduledFor) {
+    data.scheduledFor = new Date(data.scheduledFor);
+  }
+
+  // 📌 Histórico de status
   if (data.status) {
     data.statusHistory = {
       create: {
@@ -333,10 +375,14 @@ exports.updateOrder = async (req, res) => {
         expenses: true
       }
     });
+
     res.json(updated);
   } catch (err) {
     console.error(err);
-    res.status(400).json({ error: 'Erro ao atualizar OS.', detail: err });
+    res.status(400).json({
+      error: 'Erro ao atualizar OS.',
+      detail: err.message // 👈 melhor que mandar o objeto inteiro
+    });
   }
 };
 

@@ -202,38 +202,14 @@ exports.updateEquipment = async (req, res) => {
       tipo,
       brand,
       model,
-      serial,
       status,
+      imei,
       location,
       clientId,
-      capacidade,
-      divisao,
-      anoFabricacao,
-      registroInmetro,
       dataAquisicao,
       valorCompra,
       fotoUrl,
-      ultimaCalibracao,
-      proximaCalibracao,
-      proximaManutencao,
     } = req.body;
-
-    // ✅ Se alterou serial, verificar unicidade
-    if (serial && serial !== existingEquipment.serial) {
-      const duplicateSerial = await prisma.equipment.findFirst({
-        where: {
-          tenantId,
-          serial,
-          NOT: { id: equipmentId }
-        }
-      });
-
-      if (duplicateSerial) {
-        return res.status(400).json({ 
-          error: 'Já existe outro equipamento com este serial nesta empresa' 
-        });
-      }
-    }
 
     // ✅ Se alterou clientId, validar
     if (clientId && clientId !== existingEquipment.clientId) {
@@ -262,20 +238,12 @@ exports.updateEquipment = async (req, res) => {
         tipo: tipo !== undefined ? tipo : existingEquipment.tipo,
         brand: brand !== undefined ? brand : existingEquipment.brand,
         model: model || existingEquipment.model,
-        serial: serial || existingEquipment.serial,
         status: status || existingEquipment.status,
         location: location !== undefined ? location : existingEquipment.location,
         clientId: clientId ? Number(clientId) : existingEquipment.clientId,
-        capacidade: capacidade !== undefined ? capacidade : existingEquipment.capacidade,
-        divisao: divisao !== undefined ? divisao : existingEquipment.divisao,
-        anoFabricacao: anoFabricacao ? Number(anoFabricacao) : existingEquipment.anoFabricacao,
-        registroInmetro: registroInmetro !== undefined ? registroInmetro : existingEquipment.registroInmetro,
         dataAquisicao: dataAquisicao ? new Date(dataAquisicao) : existingEquipment.dataAquisicao,
         valorCompra: valorCompra ? Number(valorCompra) : existingEquipment.valorCompra,
         fotoUrl: fotoUrl !== undefined ? fotoUrl : existingEquipment.fotoUrl,
-        ultimaCalibracao: ultimaCalibracao ? new Date(ultimaCalibracao) : existingEquipment.ultimaCalibracao,
-        proximaCalibracao: proximaCalibracao ? new Date(proximaCalibracao) : existingEquipment.proximaCalibracao,
-        proximaManutencao: proximaManutencao ? new Date(proximaManutencao) : existingEquipment.proximaManutencao,
       },
       include: {
         client: {

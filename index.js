@@ -64,7 +64,7 @@ app.use('/opportunity', require('./src/routes/opportunity'))
 app.use('/dashboard', require('./src/routes/dashboard'))
 app.use('/cnpj', require('./src/modules/clients/fetchClients'))
 app.use('/tenants', require('./src/routes/tenants'))
-
+app.use('/panel', require('./src/routes/panel'))
 
 
 const PORT = process.env.PORT || 4000;

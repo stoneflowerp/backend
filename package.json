@@ -23,6 +23,7 @@
     "jspdf": "^3.0.3",
     "nodemon": "^3.1.10",
     "pdfkit": "^0.17.2",
+    "puppeteer": "^24.42.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
