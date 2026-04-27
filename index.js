@@ -7,6 +7,8 @@ const prisma = new PrismaClient();
 
 app.use(cors({
   origin: '*',
+  credentials: true,
+  method: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   credentials: true
 }));
 
@@ -68,4 +70,4 @@ app.use('/panel', require('./src/routes/panel'))
 
 
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log(`Server on ${PORT}`));
+app.listen(PORT,"0.0.0.0", () => console.log(`Server on ${PORT}`));
