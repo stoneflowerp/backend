@@ -4,10 +4,10 @@ const bcrypt = require('bcrypt');
 const prisma = new PrismaClient();
 
 async function main() {
-  const password = 'gmr056878';
+  const password = '12345678';
   const hash = await bcrypt.hash(password, 10);
 
-  const tenantId = 6;
+  const tenantId = 1;
 
   const admin = await prisma.user.upsert({
     where: {
@@ -16,9 +16,9 @@ async function main() {
         email: 'gabriell21022003@gmail.com'
       }
     },
-    update: {}, // não precisa atualizar nada no seed
+    update: {},
     create: {
-      name: 'Gabriel Mariano Teste Tenant',
+      name: 'Gabriel Rocha',
       email: 'gabriell21022003@gmail.com',
       password: hash,
       role: 'ADMIN',
