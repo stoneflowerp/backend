@@ -99,8 +99,33 @@ exports.login = async (req, res) => {
     const tenant = user.tenant;
 
     if (!tenant) {
-      return res.status(500).json({ error: 'Usuário sem tenant vinculado.' });
-    }
+  return res.status(500).json({ 
+    error: 'Usuário sem tenant vinculado.',
+    code: 'TENANT_NOT_FOUND'
+  });
+}
+
+  if (!tenant.isActive) {
+    return res.status(403).json({
+      error: 'Conta inativa.',
+      code: 'TENANT_INACTIVE'
+    });
+  }
+
+  const now = new Date();
+
+  const trialValido =
+    tenant.trialEndsAt && now <= new Date(tenant.trialEndsAt);
+
+  const periodoPagoValido =
+    tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
+
+  if (!trialValido && !periodoPagoValido) {
+    return res.status(402).json({
+      error: 'Seu período de teste expirou. Regularize sua assinatura para continuar.',
+      code: 'SUBSCRIPTION_EXPIRED'
+    });
+  }
 
     // 🔐 Geração do token com dados do tenant
     const token = jwt.sign(

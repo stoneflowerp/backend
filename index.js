@@ -8,8 +8,7 @@ const prisma = new PrismaClient();
 app.use(cors({
   origin: '*',
   credentials: true,
-  method: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  credentials: true
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 }));
 
 app.get('/health', (req, res) => {

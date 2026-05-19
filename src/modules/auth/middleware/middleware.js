@@ -106,10 +106,39 @@ export async function authenticate(req, res, next) {
       where: { id: decoded.tenantId }
     });
 
+    console.log(tenant, 'tenant')
+
     if (!tenant) {
       return res.status(404).json({ 
         error: 'Tenant não encontrado.',
         code: 'TENANT_NOT_FOUND'
+      });
+    }
+
+    if (!tenant.isActive) {
+      return res.status(403).json({
+        error: "Conta inativa.",
+        code: "TENANT_INACTIVE"
+      });
+    }
+
+    console.log("TENANT CHECK:", {
+      tenantId: tenant.id,
+      isActive: tenant.isActive,
+      trialEndsAt: tenant.trialEndsAt,
+      currentPeriodEnd: tenant.currentPeriodEnd,
+      now: new Date(),
+    });
+
+    const now = new Date();
+
+    const trialValido = tenant.trialEndsAt && now <= new Date(tenant.trialEndsAt);
+    const periodoPagoValido = tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
+
+    if (!trialValido && !periodoPagoValido) {
+      return res.status(402).json({
+        error: "Seu acesso expirou. Regularize sua assinatura para continuar.",
+        code: "SUBSCRIPTION_EXPIRED"
       });
     }
 
