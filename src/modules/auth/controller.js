@@ -72,7 +72,6 @@ exports.login = async (req, res) => {
 
     const t0 = Date.now();
 
-    // 🔥 Busca usuário pelo email + já traz o tenant junto
     const user = await prisma.user.findFirst({
       where: { email },
       include: { tenant: true }
@@ -90,8 +89,6 @@ exports.login = async (req, res) => {
 
     const t3 = Date.now();
 
-    console.log('login timing => findUser:', t1 - t0, 'ms | bcrypt:', t3 - t2, 'ms');
-
     if (!senhaValida) {
       return res.status(401).json({ error: 'Senha inválida.' });
     }
@@ -99,11 +96,11 @@ exports.login = async (req, res) => {
     const tenant = user.tenant;
 
     if (!tenant) {
-  return res.status(500).json({ 
-    error: 'Usuário sem tenant vinculado.',
-    code: 'TENANT_NOT_FOUND'
-  });
-}
+      return res.status(500).json({ 
+        error: 'Usuário sem tenant vinculado.',
+        code: 'TENANT_NOT_FOUND'
+      });
+    }
 
   if (!tenant.isActive) {
     return res.status(403).json({
@@ -141,7 +138,6 @@ exports.login = async (req, res) => {
     });
   }
 
-    // 🔐 Geração do token com dados do tenant
     const token = jwt.sign(
       {
         id: user.id,
@@ -155,7 +151,6 @@ exports.login = async (req, res) => {
       { expiresIn: '1d' }
     );
 
-    // ✅ Resposta completa
     res.json({
       token,
       user: {
@@ -197,7 +192,6 @@ exports.getMe = async (req, res) => {
 
     if (!user) return res.status(404).json({ error: 'Usuário não encontrado.' });
 
-    // ✅ RETORNA também dados do tenant se disponível
     let tenant = null;
     if (user.tenantId) {
       tenant = await prisma.tenant.findUnique({
