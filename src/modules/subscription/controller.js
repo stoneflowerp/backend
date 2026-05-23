@@ -80,13 +80,25 @@ exports.createPayment = async (req, res) => {
 exports.handleAsaasWebhook = async (req, res) => {
   try {
     console.log('HEADERS ASAAS:', req.headers);
-    console.log('BODY ASAAS:', req.body);
-    const { event, payment } = req.body || {};
+    console.log('BODY ASAAS RAW:', req.body);
+
+    let payload = req.body;
+
+    // Asaas pode enviar:
+    // data={...}
+    if (req.body?.data) {
+      payload = JSON.parse(req.body.data);
+    }
+
+    const { event, payment } = payload || {};
+
+    console.log('EVENT:', event);
+    console.log('PAYMENT:', payment);
 
     if (!event || !payment) {
       return res.status(400).json({
         error: 'Payload inválido',
-        body: req.body
+        body: payload
       });
     }
 
@@ -97,9 +109,16 @@ exports.handleAsaasWebhook = async (req, res) => {
 
       const tenantId = Number(payment.externalReference);
 
+      if (!tenantId) {
+        return res.status(400).json({
+          error: 'externalReference ausente'
+        });
+      }
+
       console.log('Liberando tenant:', tenantId);
 
       const currentPeriodEnd = new Date();
+
       currentPeriodEnd.setDate(
         currentPeriodEnd.getDate() + 30
       );
