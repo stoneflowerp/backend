@@ -10,7 +10,10 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 }));
-
+app.use(express.json({
+  type: ['application/json', 'text/plain', '*/*']
+}));
+app.use(express.urlencoded({ extended: true }));
 app.get('/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
@@ -39,8 +42,6 @@ app.post('/debug/bcrypt', async (req, res) => {
   res.json({ ok, ms: t1 - t0 });
 });
 
-
-app.use(express.json());
 app.use('/clients', require('./src/routes/clients'));
 app.use('/orders', require('./src/routes/orderServices'));
 app.use('/leads', require('./src/routes/leads'));
@@ -61,12 +62,12 @@ app.use('/invoices', require('./src/routes/invoices'));
 app.use('/crm', require('./src/routes/crm'));
 app.use('/task', require('./src/routes/task'));
 app.use('/leads', require('./src/routes/leads'));
-app.use('/opportunity', require('./src/routes/opportunity'))
-app.use('/dashboard', require('./src/routes/dashboard'))
-app.use('/cnpj', require('./src/modules/clients/fetchClients'))
-app.use('/tenants', require('./src/routes/tenants'))
-app.use('/panel', require('./src/routes/panel'))
-
+app.use('/opportunity', require('./src/routes/opportunity'));
+app.use('/dashboard', require('./src/routes/dashboard'));
+app.use('/cnpj', require('./src/modules/clients/fetchClients'));
+app.use('/tenants', require('./src/routes/tenants'));
+app.use('/panel', require('./src/routes/panel'));
+app.use('/subscription', require('./src/routes/subscription'));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT,"0.0.0.0", () => console.log(`Server on ${PORT}`));

@@ -123,7 +123,21 @@ exports.login = async (req, res) => {
   if (!trialValido && !periodoPagoValido) {
     return res.status(402).json({
       error: 'Seu período de teste expirou. Regularize sua assinatura para continuar.',
-      code: 'SUBSCRIPTION_EXPIRED'
+      code: 'SUBSCRIPTION_EXPIRED',
+      tenant: {
+        id: tenant.id,
+        name: tenant.name,
+        companyName: tenant.companyName,
+        companyEmail: tenant.companyEmail,
+        companyPhone: tenant.companyPhone,
+        companyDocument: tenant.companyDocument,
+        monthlyPrice: tenant.monthlyPrice
+      },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name
+      }
     });
   }
 
