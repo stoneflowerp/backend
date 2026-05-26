@@ -10,9 +10,7 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 }));
-app.use(express.json({
-  type: ['application/json', 'text/plain', '*/*']
-}));
+app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.get('/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });

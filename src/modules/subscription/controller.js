@@ -9,7 +9,7 @@ const ASAAS_BASE_URL =
 exports.createPayment = async (req, res) => {
   try {
     const tenantId = req.user?.tenantId || req.body?.tenantId;
-    
+    console.log(tenantId, 'tenanttt')
     if (!tenantId) {
       return res.status(400).json({
         error: 'TenantId não encontrado'
@@ -61,11 +61,15 @@ exports.createPayment = async (req, res) => {
         value: Number(tenant.monthlyPrice || 120),
         dueDate,
         description: 'Mensalidade StoneFlow ERP',
-        externalReference: String(tenant.id),
+        externalReference: String(tenantId),
       },
       { headers }
     );
-
+    console.log("COBRANÇA CRIADA:", {
+  id: paymentResponse.data.id,
+  externalReference: paymentResponse.data.externalReference,
+  invoiceUrl: paymentResponse.data.invoiceUrl,
+});
     return res.status(201).json(paymentResponse.data);
 
   } catch (err) {
@@ -79,13 +83,8 @@ exports.createPayment = async (req, res) => {
 
 exports.handleAsaasWebhook = async (req, res) => {
   try {
-    console.log('HEADERS ASAAS:', req.headers);
-    console.log('BODY ASAAS RAW:', req.body);
-
     let payload = req.body;
 
-    // Asaas pode enviar:
-    // data={...}
     if (req.body?.data) {
       payload = JSON.parse(req.body.data);
     }
@@ -93,58 +92,54 @@ exports.handleAsaasWebhook = async (req, res) => {
     const { event, payment } = payload || {};
 
     console.log('EVENT:', event);
-    console.log('PAYMENT:', payment);
+    console.log('PAYMENT ID:', payment?.id);
+    console.log('EXTERNAL REFERENCE:', payment?.externalReference);
 
     if (!event || !payment) {
-      return res.status(400).json({
-        error: 'Payload inválido',
-        body: payload
+      return res.status(200).json({
+        received: true,
+        ignored: true,
+        reason: 'Payload inválido'
       });
     }
 
-    if (
-      event === 'PAYMENT_CONFIRMED' ||
-      event === 'PAYMENT_RECEIVED'
-    ) {
-
+    if (event === 'PAYMENT_CONFIRMED' || event === 'PAYMENT_RECEIVED') {
       const tenantId = Number(payment.externalReference);
 
       if (!tenantId) {
-        return res.status(400).json({
-          error: 'externalReference ausente'
+        console.log('Webhook ignorado: externalReference ausente');
+
+        return res.status(200).json({
+          received: true,
+          ignored: true,
+          reason: 'externalReference ausente'
         });
       }
 
-      console.log('Liberando tenant:', tenantId);
-
       const currentPeriodEnd = new Date();
-
-      currentPeriodEnd.setDate(
-        currentPeriodEnd.getDate() + 30
-      );
+      currentPeriodEnd.setDate(currentPeriodEnd.getDate() + 30);
 
       await prisma.tenant.update({
-        where: {
-          id: tenantId
-        },
+        where: { id: tenantId },
         data: {
           isActive: true,
-          currentPeriodEnd
+          currentPeriodEnd,
+          lastPaymentAt: new Date()
         }
       });
 
-      console.log('Tenant liberado com sucesso');
+      console.log('Tenant liberado com sucesso:', tenantId);
     }
 
-    return res.status(200).json({
-      received: true
-    });
+    return res.status(200).json({ received: true });
 
   } catch (err) {
     console.error('Erro webhook Asaas:', err);
 
-    return res.status(500).json({
-      error: 'Erro webhook'
+    return res.status(200).json({
+      received: true,
+      ignored: true,
+      error: 'Erro interno tratado'
     });
   }
 };
