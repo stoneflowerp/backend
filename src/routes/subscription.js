@@ -3,8 +3,7 @@ const router = express.Router();
 const subscriptionController = require('../modules/subscription/controller');
 const { authenticate, authorize } = require('../modules/auth/middleware/middleware');
 
-// ITEMS
 router.post('/createPayment', subscriptionController.createPayment);
-router.post('/webhook/asaas', subscriptionController.handleAsaasWebhook);
+router.post('/webhook/abacate', subscriptionController.handleAbacateWebhook);
 
 module.exports = router;

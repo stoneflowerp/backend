@@ -3,77 +3,60 @@ const axios = require('axios');
 
 const prisma = new PrismaClient();
 
-const ASAAS_BASE_URL =
-  process.env.ASAAS_BASE_URL || 'https://sandbox.asaas.com/api/v3';
+const ABACATE_URL = 'https://api.abacatepay.com/v1';
 
 exports.createPayment = async (req, res) => {
   try {
     const tenantId = req.user?.tenantId || req.body?.tenantId;
-    console.log(tenantId, 'tenanttt')
+
     if (!tenantId) {
       return res.status(400).json({
-        error: 'TenantId não encontrado'
+        error: 'Tenant não encontrado'
       });
     }
 
     const tenant = await prisma.tenant.findUnique({
-      where: { id: Number(tenantId) }
+      where: {
+        id: Number(tenantId)
+      }
     });
-    const cpfCnpj = tenant.companyDocument.replace(/\D/g, '');
-    console.log(tenant, 'tenant')
+
     if (!tenant) {
       return res.status(404).json({
         error: 'Tenant não encontrado'
       });
     }
 
-    if (!tenant.companyDocument) {
-      return res.status(400).json({
-        error: 'CNPJ/CPF do tenant não informado'
-      });
-    }
+    const cpfCnpj = tenant.companyDocument.replace(/\D/g, '');
 
-    const headers = {
-      access_token: process.env.ASAAS_API_KEY,
-      'Content-Type': 'application/json'
-    };
-
-    const customerResponse = await axios.post(
-      `${ASAAS_BASE_URL}/customers`,
+    const response = await axios.post(
+      `${ABACATE_URL}/billing/create`,
       {
-        name: tenant.companyName,
-        email: tenant.companyEmail,
-        mobilePhone: tenant.companyPhone,
-        cpfCnpj: cpfCnpj,
-      },
-      { headers }
-    );
+        amount: Number(tenant.monthlyPrice || 120) * 100, // centavos
 
-    const customerId = customerResponse.data.id;
-
-    const dueDate = new Date().toISOString().split('T')[0];
-
-    const paymentResponse = await axios.post(
-      `${ASAAS_BASE_URL}/payments`,
-      {
-        customer: customerId,
-        billingType: 'PIX',
-        value: Number(tenant.monthlyPrice || 120),
-        dueDate,
         description: 'Mensalidade StoneFlow ERP',
-        externalReference: String(tenantId),
+
+        externalId: String(tenant.id),
+
+        customer: {
+          name: tenant.companyName,
+          cellphone: tenant.companyPhone,
+          email: tenant.companyEmail,
+          taxId: cpfCnpj
+        }
       },
-      { headers }
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.ABACATEPAY_TOKEN}`,
+          'Content-Type': 'application/json'
+        }
+      }
     );
-    console.log("COBRANÇA CRIADA:", {
-  id: paymentResponse.data.id,
-  externalReference: paymentResponse.data.externalReference,
-  invoiceUrl: paymentResponse.data.invoiceUrl,
-});
-    return res.status(201).json(paymentResponse.data);
+
+    return res.json(response.data);
 
   } catch (err) {
-    console.error('Erro ao criar cobrança Asaas:', err.response?.data || err);
+    console.log(err.response?.data || err);
 
     return res.status(500).json({
       error: 'Erro ao criar cobrança'
@@ -81,65 +64,45 @@ exports.createPayment = async (req, res) => {
   }
 };
 
-exports.handleAsaasWebhook = async (req, res) => {
+exports.handleAbacateWebhook = async (req, res) => {
   try {
-    let payload = req.body;
 
-    if (req.body?.data) {
-      payload = JSON.parse(req.body.data);
+    const { event, data } = req.body;
+
+    if (event !== 'billing.paid') {
+      return res.sendStatus(200);
     }
 
-    const { event, payment } = payload || {};
+    const tenantId = Number(data.externalId);
 
-    console.log('EVENT:', event);
-    console.log('PAYMENT ID:', payment?.id);
-    console.log('EXTERNAL REFERENCE:', payment?.externalReference);
-
-    if (!event || !payment) {
-      return res.status(200).json({
-        received: true,
-        ignored: true,
-        reason: 'Payload inválido'
-      });
+    if (!tenantId) {
+      return res.sendStatus(200);
     }
 
-    if (event === 'PAYMENT_CONFIRMED' || event === 'PAYMENT_RECEIVED') {
-      const tenantId = Number(payment.externalReference);
+    const currentPeriodEnd = new Date();
+    currentPeriodEnd.setDate(currentPeriodEnd.getDate() + 30);
 
-      if (!tenantId) {
-        console.log('Webhook ignorado: externalReference ausente');
-
-        return res.status(200).json({
-          received: true,
-          ignored: true,
-          reason: 'externalReference ausente'
-        });
+    await prisma.tenant.update({
+      where: {
+        id: tenantId
+      },
+      data: {
+        isActive: true,
+        lastPaymentAt: new Date(),
+        currentPeriodEnd
       }
+    });
 
-      const currentPeriodEnd = new Date();
-      currentPeriodEnd.setDate(currentPeriodEnd.getDate() + 30);
+    console.log("Tenant ativado:", tenantId);
+            console.log("Evento:", event);
+        console.log("Dados:", data);
 
-      await prisma.tenant.update({
-        where: { id: tenantId },
-        data: {
-          isActive: true,
-          currentPeriodEnd,
-          lastPaymentAt: new Date()
-        }
-      });
 
-      console.log('Tenant liberado com sucesso:', tenantId);
-    }
-
-    return res.status(200).json({ received: true });
+    return res.sendStatus(200);
 
   } catch (err) {
-    console.error('Erro webhook Asaas:', err);
+    console.error(err);
 
-    return res.status(200).json({
-      received: true,
-      ignored: true,
-      error: 'Erro interno tratado'
-    });
+    return res.sendStatus(200);
   }
 };
