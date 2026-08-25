@@ -1,7 +1,5 @@
 const dashboardService = require('../services/crmDashboardService');
 
-
-// ✅ GET /crm/dashboard/summary - Resumo KPIs
 exports.getDashboardSummary = async (req, res) => {
   try {
     const summary = await dashboardService.getDashboardSummary();
@@ -19,7 +17,6 @@ exports.getDashboardSummary = async (req, res) => {
   }
 };
 
-// ✅ GET /crm/dashboard/pipeline - Pipeline por estágio
 exports.getPipeline = async (req, res) => {
   try {
     const { vendorId } = req.query;
@@ -29,9 +26,6 @@ exports.getPipeline = async (req, res) => {
 
     const pipeline = await dashboardService.getPipelineData(filters);
 
-    console.log('📊 Pipeline calculado:', pipeline);
-
-    // ✅ IMPORTANTE: Retorne APENAS o pipeline, não wrapped em { success, data }
     res.json({
       success: true,
       data: pipeline,  // ← Aqui retorna o objeto direto

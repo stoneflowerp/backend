@@ -22,9 +22,6 @@ exports.emitirOS = async (req, res) => {
       return res.status(404).json({ error: "Ordem não encontrada" });
     }
 
-    // =========================
-    // HTML do PDF
-    // =========================
     const html = `
       <html>
       <head>
@@ -132,30 +129,57 @@ exports.emitirOS = async (req, res) => {
 };
 
 exports.getAllOrders = async (req, res) => {
-  const { clientId, status, assignedTo } = req.query;
-  const tenantId = req.user?.tenantId;
-  if (!tenantId) {
-     return res.status(400).json({ error: 'TenantId não encontrado' });
-  }
-  const where = {
-    tenantId,
-  };
-  if (clientId) where.clientId = Number(clientId);
-  if (status) where.status = status;
-  if (assignedTo) where.assignedTo = Number(assignedTo);
-
-  const orders = await prisma.orderService.findMany({
-    where,
-    include: {
-      client: true,
-      equipmentList: { include: { equipment: true } },
-      technician: true,
-      evidences: true,
-      notes: true,
-      statusHistory: true
+  try {
+    const { clientId, status, assignedTo } = req.query;
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) {
+      return res.status(400).json({ error: 'TenantId não encontrado' });
     }
-  });
-  res.json(orders);
+
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+    const skip = (page - 1) * limit;
+
+    const where = { tenantId };
+    if (clientId) where.clientId = Number(clientId);
+    if (status) where.status = status;
+    if (assignedTo) where.assignedTo = Number(assignedTo);
+
+    const [orders, total] = await Promise.all([
+      prisma.orderService.findMany({
+        where,
+        include: {
+          client: true,
+          equipmentList: { include: { equipment: true } },
+          technician: true,
+          evidences: true,
+          notes: true,
+          statusHistory: true,
+        },
+        orderBy: { createdAt: 'desc' }, // confirme o campo correto no seu schema
+        skip,
+        take: limit,
+      }),
+      prisma.orderService.count({ where }),
+    ]);
+
+    const totalPages = Math.ceil(total / limit);
+
+    res.json({
+      data: orders,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Erro ao listar ordens de serviço' });
+  }
 };
 
 exports.getOrdersTypes = async (req, res) => {

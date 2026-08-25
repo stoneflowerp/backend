@@ -50,7 +50,6 @@ exports.getDashboardSummary = async () => {
   }
 };
 
-// ✅ Pipeline por estágio
 exports.getPipelineData = async (filters = {}) => {
   try {
     const stages = ['PROSPECCAO', 'QUALIFICACAO', 'PROPOSTA', 'NEGOCIACAO', 'GANHA', 'PERDIDA'];

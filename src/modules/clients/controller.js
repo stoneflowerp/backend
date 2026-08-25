@@ -3,35 +3,56 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-// ✅ Obter todos os clientes do tenant
 exports.getAllClients = async (req, res) => {
   try {
     const tenantId = req.user?.tenantId;
-    
+
     if (!tenantId) {
       return res.status(400).json({ error: 'TenantId não encontrado' });
     }
 
-    const clients = await prisma.client.findMany({
-      where: { tenantId },
-      include: { 
-        addresses: true, 
-        contacts: true,
-        equipment: true,
-        leads: true,
-        orderServices: true
-      },
-      orderBy: { name: 'asc' },
-    });
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 5); // limite máximo de 100 por página
+    const skip = (page - 1) * limit;
 
-    res.json(clients);
+    const where = { tenantId };
+
+    const [clients, total] = await Promise.all([
+      prisma.client.findMany({
+        where,
+        include: {
+          addresses: true,
+          contacts: true,
+          equipment: true,
+          leads: true,
+          orderServices: true,
+        },
+        orderBy: { name: 'asc' },
+        skip,
+        take: limit,
+      }),
+      prisma.client.count({ where }),
+    ]);
+
+    const totalPages = Math.ceil(total / limit);
+
+    res.json({
+      data: clients,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Erro ao listar clientes' });
   }
 };
 
-// ✅ Obter cliente por ID
 exports.getClientById = async (req, res) => {
   try {
     const tenantId = req.user?.tenantId;
