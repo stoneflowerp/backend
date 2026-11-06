@@ -9,40 +9,7 @@ const PDFDocument = require('pdfkit');
  * GET /users
  * Listar todos os usuários do tenant
  */
-exports.getAllUsers = async (req, res) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const { role, status } = req.query;
-
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-
-    const where = {
-      tenantId, // ✅ Filtrar por tenant
-      ...(role && { role }),
-      ...(status && { status })
-    };
-
-    const users = await prisma.user.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        status: true,
-        createdAt: true
-      },
-      orderBy: { name: 'asc' }
-    });
-
-    res.json(users);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Erro ao listar usuários' });
-  }
-};
+exports.getAllUsers=require('../lists').resource('users');
 
 /**
  * GET /users/:id
@@ -258,86 +225,17 @@ exports.updateUser = async (req, res) => {
  * DELETE /users/:id
  * Deletar usuário
  */
-exports.deleteUser = async (req, res) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const userId = Number(req.params.id);
-
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-
-    if (req.user?.role !== 'ADMIN') {
-      return res.status(403).json({ error: 'Acesso negado' });
-    }
-
-    const user = await prisma.user.findFirst({
-      where: { id: userId, tenantId }
-    });
-
-    if (!user) {
-      return res.status(404).json({ error: 'Usuário não encontrado' });
-    }
-
-    // Não permitir deletar se é o único admin
-    if (user.role === 'ADMIN') {
-      const adminCount = await prisma.user.count({
-        where: { tenantId, role: 'ADMIN' }
-      });
-
-      if (adminCount === 1) {
-        return res.status(400).json({ 
-          error: 'Não é possível deletar o único administrador' 
-        });
-      }
-    }
-
-    await prisma.user.delete({ where: { id: userId } });
-
-    res.json({ success: true, message: 'Usuário deletado com sucesso' });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ 
-      error: 'Erro ao deletar usuário',
-      details: err.message 
-    });
-  }
-};
+exports.deleteUser=require('../finances/invoiceController').handler(async(req,res)=>{
+ if(!['ADMIN','TENANT_ADMIN'].includes(req.user.role))return res.status(403).json({error:'Acesso negado'});
+ const key=require('../finances/domain').id(req.params.id);if(key===req.user.id)return res.status(409).json({error:'Não é permitido inativar o próprio usuário'});
+ const result=await prisma.user.updateMany({where:{id:key,tenantId:req.user.tenantId},data:{status:'Inativo'}});if(!result.count)return res.status(404).json({error:'Usuário não encontrado'});res.json({inactivated:true,message:'Usuário inativado; histórico preservado'});
+});
 
 /**
  * GET /users/technicians
  * Listar todos os técnicos do tenant
  */
-exports.getTechnicians = async (req, res) => {
-  try {
-    const tenantId = req.user?.tenantId;
-
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-
-    const technicians = await prisma.user.findMany({
-      where: {
-        tenantId, // ✅ Filtrar por tenant
-        role: 'TECHNICIAN',
-        status: 'ATIVO'
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        commissionPercent: true,
-        commissionFixed: true
-      },
-      orderBy: { name: 'asc' }
-    });
-
-    res.json(technicians);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Erro ao listar técnicos' });
-  }
-};
+exports.getTechnicians=require('../lists').resource('technicians');
 
 /**
  * PUT /users/:id/commission
@@ -477,7 +375,7 @@ exports.getTechnicianCommissionSummary = async (req, res) => {
     const payments = await prisma.commissionPayment.findMany({
       where: {
         technicianId,
-        orderService: { tenantId }, // ✅ Filtrar por tenant
+        technician: { tenantId }, // Inclui pagamentos gerais do técnico
         ...(from || to
           ? {
               paidAt: {
@@ -533,7 +431,7 @@ exports.createCommissionPayment = async (req, res) => {
       return res.status(403).json({ error: 'Acesso negado' });
     }
 
-    if (!amount || amount <= 0) {
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       return res.status(400).json({ error: 'Valor deve ser maior que zero' });
     }
 
@@ -549,7 +447,7 @@ exports.createCommissionPayment = async (req, res) => {
     // ✅ Se informou orderServiceId, validar se pertence ao tenant
     if (orderServiceId) {
       const order = await prisma.orderService.findFirst({
-        where: { id: Number(orderServiceId), tenantId }
+        where: { id: Number(orderServiceId), tenantId, assignedTo: technicianId, status: 'FINISHED' }
       });
 
       if (!order) {
@@ -560,7 +458,8 @@ exports.createCommissionPayment = async (req, res) => {
     const payment = await prisma.commissionPayment.create({
       data: {
         technicianId,
-        amount: Number(amount),
+        amount: Math.round(Number(amount)*100)/100,
+        registeredBy: req.user.id,
         orderServiceId: orderServiceId ? Number(orderServiceId) : null,
         notes: notes || null,
         paidAt: new Date(),

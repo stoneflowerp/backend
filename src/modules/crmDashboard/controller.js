@@ -1,15 +1,17 @@
-const dashboardService = require('../services/crmDashboardService');
+const dashboardService = require("../services/crmDashboardService");
 
 exports.getDashboardSummary = async (req, res) => {
   try {
-    const summary = await dashboardService.getDashboardSummary();
+    const summary = await dashboardService.getDashboardSummary(
+      req.user.tenantId,
+    );
 
     res.json({
       success: true,
       data: summary,
     });
   } catch (err) {
-    console.error('❌ Erro ao buscar resumo do CRM:', err);
+    console.error("❌ Erro ao buscar resumo do CRM:", err);
     res.status(500).json({
       success: false,
       error: err.message,
@@ -21,17 +23,17 @@ exports.getPipeline = async (req, res) => {
   try {
     const { vendorId } = req.query;
 
-    let filters = {};
+    let filters = { tenantId: req.user.tenantId };
     if (vendorId) filters.vendorId = Number(vendorId);
 
     const pipeline = await dashboardService.getPipelineData(filters);
 
     res.json({
       success: true,
-      data: pipeline,  // ← Aqui retorna o objeto direto
+      data: pipeline, // ← Aqui retorna o objeto direto
     });
   } catch (err) {
-    console.error('❌ Erro ao buscar pipeline:', err);
+    console.error("❌ Erro ao buscar pipeline:", err);
     res.status(500).json({
       success: false,
       error: err.message,
@@ -42,14 +44,16 @@ exports.getPipeline = async (req, res) => {
 // ✅ GET /crm/dashboard/vendor-performance - Performance por vendedor
 exports.getVendorPerformance = async (req, res) => {
   try {
-    const performance = await dashboardService.getVendorPerformance();
+    const performance = await dashboardService.getVendorPerformance(
+      req.user.tenantId,
+    );
 
     res.json({
       success: true,
       data: performance,
     });
   } catch (err) {
-    console.error('❌ Erro ao buscar performance:', err);
+    console.error("❌ Erro ao buscar performance:", err);
     res.status(500).json({
       success: false,
       error: err.message,
@@ -60,14 +64,16 @@ exports.getVendorPerformance = async (req, res) => {
 // ✅ GET /crm/dashboard/conversion-metrics - Métricas de conversão
 exports.getConversionMetrics = async (req, res) => {
   try {
-    const metrics = await dashboardService.getConversionMetrics();
+    const metrics = await dashboardService.getConversionMetrics(
+      req.user.tenantId,
+    );
 
     res.json({
       success: true,
       data: metrics,
     });
   } catch (err) {
-    console.error('❌ Erro ao buscar métricas:', err);
+    console.error("❌ Erro ao buscar métricas:", err);
     res.status(500).json({
       success: false,
       error: err.message,

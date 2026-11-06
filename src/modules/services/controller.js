@@ -2,22 +2,7 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 // Listar todos os serviços
-exports.getAllServices = async (req, res) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-    const services = await prisma.service.findMany({
-      where: { tenantId },
-      orderBy: { name: 'asc' },
-    });
-    return res.json(services);
-  } catch (err) {
-    console.error('Erro ao listar serviços:', err);
-    return res.status(500).json({ error: 'Erro ao listar serviços' });
-  }
-};
+exports.getAllServices=require('../lists').resource('services');
 
 // Buscar serviço por ID
 exports.getServiceById = async (req, res) => {
@@ -38,7 +23,7 @@ exports.getServiceById = async (req, res) => {
 
 // Criar novo serviço
 exports.createService = async (req, res) => {
-  if (!['ADMIN'].includes(req.user.role)) {
+  if (!['ADMIN','TENANT_ADMIN'].includes(req.user.role)) {
     return res.status(403).json({ error: 'Acesso negado' });
   }
 
@@ -89,7 +74,7 @@ exports.updateService = async (req, res) => {
 
   try {
     // Verifica se serviço existe
-    const serviceExists = await prisma.service.findUnique({ where: { id } });
+    const serviceExists = await prisma.service.findFirst({ where: { id, tenantId:req.user.tenantId } });
     if (!serviceExists) return res.status(404).json({ error: 'Serviço não encontrado' });
 
     const updatedService = await prisma.service.update({

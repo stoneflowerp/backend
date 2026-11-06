@@ -13,7 +13,7 @@ function toNumber(value) {
     return null;
   }
   const num = Number(value);
-  return isNaN(num) ? null : num;
+  return Number.isFinite(num) ? Math.round(num * 100) / 100 : null;
 }
 
 /**
@@ -240,7 +240,7 @@ exports.createExpense = async (req, res) => {
       return res.status(400).json({ error: 'orderServiceId é obrigatório.' });
     }
 
-    if (!description || description.trim() === '') {
+    if (typeof description !== 'string' || description.trim() === '') {
       return res.status(400).json({ error: 'description é obrigatório.' });
     }
 
@@ -261,6 +261,7 @@ exports.createExpense = async (req, res) => {
       return res.status(404).json({ error: 'Ordem de serviço não encontrada.' });
     }
 
+    if (date && !toDate(date)) return res.status(400).json({error:'Data inválida'});
     const expense = await prisma.expense.create({
       data: {
         orderServiceId: Number(orderServiceId),
@@ -326,17 +327,20 @@ exports.updateExpense = async (req, res) => {
     const { description, amount, date, category, receiptUrl, approved } = req.body;
 
     // Validações
-    if (description && description.trim().length === 0) {
+    if (description !== undefined && (typeof description !== 'string' || description.trim().length === 0)) {
       return res.status(400).json({ error: 'description não pode estar vazio.' });
     }
 
     if (amount !== undefined) {
       const amountNum = toNumber(amount);
-      if (amountNum && amountNum <= 0) {
+      if (amountNum === null || amountNum <= 0) {
         return res.status(400).json({ error: 'amount deve ser um número positivo.' });
       }
     }
 
+    if (date !== undefined && !toDate(date)) return res.status(400).json({error:'Data inválida'});
+    if (approved !== undefined) return res.status(400).json({error:'Use as ações de aprovar ou desaprovar para alterar a aprovação'});
+    if (existingExpense.approved) return res.status(409).json({error:'Desaprove a despesa antes de editá-la'});
     const updateData = {
       ...(description && { description: description.trim() }),
       ...(amount !== undefined && { amount: toNumber(amount) }),
@@ -469,7 +473,7 @@ exports.approveExpense = async (req, res) => {
 
     const updated = await prisma.expense.update({
       where: { id },
-      data: { approved: true },
+      data: { approved: true, approvedBy: req.user.id, approvedAt: new Date() },
       include: {
         orderService: {
           select: { 
@@ -533,7 +537,7 @@ exports.disapproveExpense = async (req, res) => {
 
     const updated = await prisma.expense.update({
       where: { id },
-      data: { approved: false },
+      data: { approved: false, approvedBy: null, approvedAt: null },
       include: {
         orderService: {
           select: { 

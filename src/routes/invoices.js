@@ -12,4 +12,6 @@ router.post('/pix/:invoiceId/qrcode', authenticate, controller.generatePixQrCode
 router.post('/nfe/:invoiceId/emit', authenticate, controller.emitNFe);
 router.post('/ar/:invoiceId/payment', authenticate, controller.recordPayment);
 
+router.post('/invoices/:id/issue', authenticate, controller.issueInvoice);
+router.post('/invoices/:id/cancel', authenticate, controller.cancelInvoice);
 module.exports = router;

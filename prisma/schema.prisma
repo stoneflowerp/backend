@@ -192,6 +192,7 @@ model User {
   @@index([tenantId])
   @@index([role])
   @@map("users")
+  @@index([tenantId, name, id])
 }
 
 // ---------------------
@@ -231,6 +232,7 @@ model Client {
   @@index([tenantId])
   @@index([status])
   @@map("clients")
+  @@index([tenantId, name, id])
 }
 
 model Address {
@@ -407,6 +409,8 @@ model OrderService {
   @@index([clientId])
   @@index([status])
   @@map("order_services")
+  @@index([tenantId, createdAt, id])
+  @@index([tenantId, status, createdAt])
 }
 
 model EquipmentOnOrder {
@@ -470,6 +474,7 @@ model Equipment {
   @@index([tenantId])
   @@index([clientId])
   @@map("equipment")
+  @@index([tenantId, name, id])
 }
 
 model Evidence {
@@ -521,6 +526,7 @@ model ItemEstoque {
   @@unique([tenantId, sku])
   @@index([tenantId])
   @@map("item_estoques")
+  @@index([tenantId, nome, id])
 }
 
 model Localizacao {
@@ -535,6 +541,7 @@ model Localizacao {
   @@unique([tenantId, nome])
   @@index([tenantId])
   @@map("localizacoes")
+  @@index([tenantId, nome, id])
 }
 
 model MovimentacaoEstoque {
@@ -551,6 +558,7 @@ model MovimentacaoEstoque {
   os         OrderService? @relation(fields: [osId], references: [id], onDelete: SetNull)
 
   @@map("movimentacao_estoques")
+  @@index([itemId, dataHora, id])
 }
 
 model ReservaEstoque {
@@ -567,6 +575,8 @@ model ReservaEstoque {
   atualizadoEm DateTime      @updatedAt // ✅ Adicionado
 
   @@map("reserva_estoques")
+  @@index([itemId, status])
+  @@index([osId, status])
 }
 
 // ---------------------
@@ -604,6 +614,7 @@ model OrderInvoice {
   createdAt    DateTime     @default(now())
 
   @@map("order_invoices")
+  @@index([orderId, issueDate, id])
 }
 
 model OrderPayment {
@@ -618,6 +629,7 @@ model OrderPayment {
   createdAt    DateTime     @default(now())
 
   @@map("order_payments")
+  @@index([orderId, paidAt, id])
 }
 
 model OrderPart {
@@ -631,6 +643,7 @@ model OrderPart {
   item  ItemEstoque  @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@map("order_parts")
+  @@index([orderId, itemId])
 }
 
 model Service {
@@ -652,6 +665,7 @@ model Service {
   @@unique([tenantId, name]) // ✅ Adicionado
   @@index([tenantId]) // ✅ Adicionado
   @@map("services")
+  @@index([tenantId, name, id])
 }
 
 model OrderServiceItem {
@@ -742,6 +756,7 @@ model Invoice {
   @@index([tenantId])
   @@index([status])
   @@map("invoices")
+  @@index([tenantId, createdAt, id])
 }
 
 model Payment {

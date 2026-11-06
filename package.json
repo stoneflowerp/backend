@@ -4,9 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test test/*.test.js",
     "start": "nodemon index",
-    "build": "npm run build"
+    "build": "npm run build",
+    "check:schema": "prisma validate",
+    "seed:test": "node seedTestData.js"
   },
   "keywords": [],
   "author": "",
@@ -27,6 +29,8 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
+    "@faker-js/faker": "^10.6.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.5",
     "@types/node": "^24.10.0",

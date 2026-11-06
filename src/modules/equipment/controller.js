@@ -4,71 +4,10 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 // ✅ Obter todos os equipamentos do tenant
-exports.getAllEquipments = async (req, res) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-
-    const equipments = await prisma.equipment.findMany({
-      where: { tenantId },
-      include: {
-        client: {
-          select: { id: true, name: true }
-        }
-      },
-      orderBy: { name: 'asc' }
-    });
-
-    res.json(equipments);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Erro ao listar equipamentos' });
-  }
-};
+exports.getAllEquipments=require('../lists').resource('equipments');
 
 // ✅ Obter equipamentos por cliente
-exports.getEquipmentsByClient = async (req, res) => {
-  try {
-    const clientId = Number(req.query.clientId || req.params.clientId);
-    const tenantId = req.user?.tenantId;
-
-    if (!clientId) {
-      return res.status(400).json({ error: 'clientId requerido' });
-    }
-
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-
-    // ✅ Verificar se cliente pertence ao tenant
-    const client = await prisma.client.findFirst({
-      where: { id: clientId, tenantId }
-    });
-
-    if (!client) {
-      return res.status(404).json({ error: 'Cliente não encontrado' });
-    }
-
-    // ✅ Buscar equipamentos do cliente do tenant
-    const equipments = await prisma.equipment.findMany({
-      where: { clientId, tenantId },
-      include: {
-        client: {
-          select: { id: true, name: true }
-        }
-      },
-      orderBy: { name: 'asc' }
-    });
-
-    res.json(equipments);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Erro ao buscar equipamentos do cliente' });
-  }
-};
+exports.getEquipmentsByClient=require('../lists').resource('equipments');
 
 // ✅ Obter equipamento por ID
 exports.getEquipmentById = async (req, res) => {
@@ -263,37 +202,7 @@ exports.updateEquipment = async (req, res) => {
 };
 
 // ✅ Deletar equipamento
-exports.deleteEquipment = async (req, res) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const equipmentId = Number(req.params.id);
-
-    if (!tenantId) {
-      return res.status(400).json({ error: 'TenantId não encontrado' });
-    }
-
-    // ✅ Verificar se equipamento pertence ao tenant
-    const equipment = await prisma.equipment.findFirst({
-      where: {
-        id: equipmentId,
-        tenantId
-      }
-    });
-
-    if (!equipment) {
-      return res.status(404).json({ error: 'Equipamento não encontrado' });
-    }
-
-    await prisma.equipment.delete({
-      where: { id: equipmentId }
-    });
-
-    res.json({ success: true, message: 'Equipamento deletado com sucesso' });
-  } catch (err) {
-    console.error(err);
-    res.status(400).json({ 
-      error: 'Erro ao remover equipamento',
-      details: err.message 
-    });
-  }
-};
+exports.deleteEquipment=require('../finances/invoiceController').handler(async(req,res)=>{
+ const key=require('../finances/domain').id(req.params.id);
+ const result=await prisma.equipment.updateMany({where:{id:key,tenantId:req.user.tenantId},data:{status:'INACTIVE'}});if(!result.count)return res.status(404).json({error:'Aparelho não encontrado'});res.json({inactivated:true,message:'Aparelho inativado; histórico preservado'});
+});

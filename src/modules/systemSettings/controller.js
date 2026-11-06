@@ -63,15 +63,16 @@ exports.updateOsNumberingSettings = async (req, res) => {
       return res.status(400).json({ error: 'auto deve ser booleano' });
     }
 
-    if (next !== undefined && next !== null && (typeof next !== 'number' || next < 1)) {
+    if (next !== undefined && next !== null && (!Number.isSafeInteger(next) || next < 1)) {
       return res.status(400).json({ error: 'next deve ser um número positivo' });
     }
 
     // ✅ Usar transação para garantir consistência
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM tenants WHERE id=${tenantId} FOR UPDATE`;
       if (auto !== undefined) {
         await tx.systemSetting.upsert({
-          where: { key_tenantId: { key: 'OS_PHYSICAL_AUTO', tenantId } },
+          where: { tenantId_key: { key: 'OS_PHYSICAL_AUTO', tenantId } },
           update: { value: String(!!auto) },
           create: {
             key: 'OS_PHYSICAL_AUTO',
@@ -83,7 +84,7 @@ exports.updateOsNumberingSettings = async (req, res) => {
 
       if (next !== undefined && next !== null) {
         await tx.systemSetting.upsert({
-          where: { key_tenantId: { key: 'OS_PHYSICAL_NEXT', tenantId } },
+          where: { tenantId_key: { key: 'OS_PHYSICAL_NEXT', tenantId } },
           update: { value: String(next) },
           create: {
             key: 'OS_PHYSICAL_NEXT',
@@ -191,7 +192,7 @@ exports.updateGeneralSettings = async (req, res) => {
         }
 
         await tx.systemSetting.upsert({
-          where: { key_tenantId: { key, tenantId } },
+          where: { tenantId_key: { key, tenantId } },
           update: { value: String(value) },
           create: {
             key,
@@ -395,7 +396,7 @@ exports.resetOsNumbering = async (req, res) => {
     }
 
     await prisma.systemSetting.upsert({
-      where: { key_tenantId: { key: 'OS_PHYSICAL_NEXT', tenantId } },
+      where: { tenantId_key: { key: 'OS_PHYSICAL_NEXT', tenantId } },
       update: { value: String(startFrom) },
       create: {
         key: 'OS_PHYSICAL_NEXT',

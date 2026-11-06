@@ -18,6 +18,6 @@ router.post("/finishOrder/:id", authenticate, controller.finishOrder);
 router.delete('/deleteOrder/:id', authenticate, controller.deleteOrder);
 router.get('/billing/summary', authenticate, controllerBilling.getOrdersBillingSummary);
 router.post('/:id/location', authenticate, controller.checkInOrder); // NOVO
-router.get('/:id/exportOs', controller.emitirOS);
+router.get('/:id/exportOs', authenticate, controller.emitirOS);
 
 module.exports = router;

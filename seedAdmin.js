@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 const prisma = new PrismaClient();
 
 async function main() {
-  const password = '12345678';
+  const password = '123456';
   const hash = await bcrypt.hash(password, 10);
 
   const tenantId = 1;

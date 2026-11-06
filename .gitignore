@@ -3,3 +3,8 @@ node_modules
 .env
 
 /src/generated/prisma
+
+# Dedicated test database credentials
+.env.test
+.env.test.*
+!.env.test.example
