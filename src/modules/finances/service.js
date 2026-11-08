@@ -5,6 +5,7 @@ const prisma = new PrismaClient();
 const include = {
   payments: { orderBy: { paidAt: "desc" } },
   orderService: { include: { client: true } },
+  nfseDocuments: { where: { environment: 1 }, select: { status: true } },
 };
 const scope = (tenantId) => ({
   tenantId: domain.id(tenantId),
@@ -187,7 +188,8 @@ function createService(db = prisma) {
       const invoice = await get(tenantId, invoiceId, tx);
       if (
         status === "cancelada" &&
-        (invoice.amountPaid > 0 || invoice.nfeStatus === "autorizado")
+        (invoice.amountPaid > 0 || invoice.nfeStatus === "autorizado" ||
+          invoice.nfseDocuments?.some(document => document.status !== "REJECTED"))
       )
         domain.fail(
           "Fatura com recebimentos ou documento fiscal autorizado exige conciliação antes de cancelar",

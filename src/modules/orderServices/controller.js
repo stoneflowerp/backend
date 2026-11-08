@@ -118,11 +118,12 @@ exports.emitirOS = async (req, res) => {
     // Gerar PDF
     // =========================
     browser = await puppeteer.launch({
-      executablePath: require("fs").existsSync(
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || (require("fs").existsSync(
         "C:\Program Files\Google\Chrome\Application\chrome.exe",
       )
         ? "C:\Program Files\Google\Chrome\Application\chrome.exe"
-        : undefined,
+        : undefined),
+      args: process.env.PUPPETEER_DISABLE_SANDBOX === "1" ? ["--no-sandbox"] : [],
     });
     const page = await browser.newPage();
 

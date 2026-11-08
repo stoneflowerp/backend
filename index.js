@@ -16,29 +16,30 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
 
-app.get('/debug/db', async (req, res) => {
-  const t0 = Date.now();
-  try {
-    const user = await prisma.user.findFirst({
-      select: { id: true },
-    });
-    const t1 = Date.now();
-    res.json({ ms: t1 - t0, userId: user?.id || null });
-  } catch (e) {
-    const t1 = Date.now();
-    res.status(500).json({ ms: t1 - t0, error: String(e) });
-  }
-});
+if (process.env.NODE_ENV !== 'production') {
+  app.get('/debug/db', async (req, res) => {
+    const t0 = Date.now();
+    try {
+      const user = await prisma.user.findFirst({
+        select: { id: true },
+      });
+      const t1 = Date.now();
+      res.json({ ms: t1 - t0, userId: user?.id || null });
+    } catch (e) {
+      const t1 = Date.now();
+      res.status(500).json({ ms: t1 - t0, error: String(e) });
+    }
+  });
 
-const bcrypt = require('bcrypt');
-
-app.post('/debug/bcrypt', async (req, res) => {
-  const { password, hash } = req.body;
-  const t0 = Date.now();
-  const ok = await bcrypt.compare(password, hash);
-  const t1 = Date.now();
-  res.json({ ok, ms: t1 - t0 });
-});
+  app.post('/debug/bcrypt', async (req, res) => {
+    const bcrypt = require('bcrypt');
+    const { password, hash } = req.body;
+    const t0 = Date.now();
+    const ok = await bcrypt.compare(password, hash);
+    const t1 = Date.now();
+    res.json({ ok, ms: t1 - t0 });
+  });
+}
 
 app.use('/clients', require('./src/routes/clients'));
 app.use('/orders', require('./src/routes/orderServices'));
@@ -54,6 +55,7 @@ app.use('/services', require('./src/routes/services'));
 app.use('/expenses', require('./src/routes/expenses'));
 app.use('/finances', require('./src/routes/finances'));
 app.use('/nfe', require('./src/routes/nfe'));
+app.use('/nfse', require('./src/routes/nfse'));
 app.use('/pix', require('./src/routes/pix'));
 app.use('/ar', require('./src/routes/ar'));
 app.use('/invoices', require('./src/routes/invoices'));

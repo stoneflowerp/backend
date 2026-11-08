@@ -5,8 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start": "nodemon index",
-    "build": "npm run build",
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "build": "prisma generate",
     "check:schema": "prisma validate",
     "seed:test": "node seedTestData.js"
   },
@@ -15,18 +16,18 @@
   "license": "ISC",
   "dependencies": {
     "@prisma/client": "^6.19.0",
+    "@xmldom/xmldom": "^0.9.12",
     "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
-    "html2canvas": "^1.4.1",
     "jsonwebtoken": "^9.0.2",
-    "jspdf": "^3.0.3",
     "nodemon": "^3.1.10",
     "pdfkit": "^0.17.2",
     "puppeteer": "^24.42.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "xml-crypto": "^6.4.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.15",

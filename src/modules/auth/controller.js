@@ -69,6 +69,8 @@ exports.register = async (req, res) => {
         return res
           .status(400)
           .send("Informe tenantId ou subdomain para criar usuário");
+      if (tenant.id !== req.user.tenantId)
+        return res.status(403).json({ error: "Acesso negado à empresa." });
     }
 
     const hash = await bcrypt.hash(password, 8);

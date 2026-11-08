@@ -35,12 +35,13 @@ exports.createUserTenant = async (req, res) => {
         name,
         email,
         password: hash,
-        role: role || 'TECHNICIAN',
+      role: req.user.role === 'TENANT_ADMIN' && role === 'ADMIN' ? 'TENANT_ADMIN' : role || 'TECHNICIAN',
         tenantId
       }
     });
 
-    res.status(201).json(user);
+    const { password: _password, ...publicUser } = user;
+    res.status(201).json(publicUser);
 
   } catch (err) {
     console.error(err);

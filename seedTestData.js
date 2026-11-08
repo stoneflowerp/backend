@@ -67,6 +67,7 @@ function optionsFrom(argv) {
       "dry-run": { type: "boolean" },
       "env-file": { type: "string" },
       "allow-remote-test-database": { type: "boolean" },
+      "tenant-id": { type: "string" },
       "run-id": { type: "string" },
       date: { type: "string" },
       ...Object.fromEntries(
@@ -92,6 +93,13 @@ function optionsFrom(argv) {
   };
   if (values.apply && values["dry-run"])
     throw Error("Use --apply ou --dry-run, não ambos.");
+  if (values["tenant-id"] !== undefined) {
+    const id = Number(values["tenant-id"]);
+    if (!/^\d+$/.test(values["tenant-id"]) || !Number.isInteger(id) ||
+        id < 1 || id > 2147483647)
+      throw Error("--tenant-id deve ser um ID inteiro positivo.");
+    options.tenantId = id;
+  }
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(options.runId))
     throw Error(
       "--run-id deve ter até 32 caracteres: letras minúsculas, números e hífen.",
@@ -140,7 +148,10 @@ function optionsFrom(argv) {
   return options;
 }
 function buildPlan(options) {
-  faker.seed(options.seed);
+  const batch = options.tenantId ? ` [Faker ${options.runId}]` : "";
+  faker.seed(options.tenantId
+    ? [options.seed, options.tenantId, ...Array.from(options.runId, char => char.charCodeAt(0))]
+    : options.seed);
   faker.setDefaultRefDate(options.referenceDate);
   const docs = new Set();
   const uniqueDocument = (kind) => {
@@ -234,7 +245,7 @@ function buildPlan(options) {
     "Teste de componentes",
     "Manutenção preventiva",
   ].map((name, i) => ({
-    name: `${String(i + 1).padStart(2, "0")} — ${name}`,
+    name: `${String(i + 1).padStart(2, "0")} — ${name}${batch}`,
     description: "Serviço fictício para testes",
     category: "Assistência técnica",
     price: money(faker.number.int({ min: 5000, max: 45000 })),
@@ -274,7 +285,7 @@ function buildPlan(options) {
   const items = Array.from({ length: options.items }, (_, i) => ({
     nome: `Peça de teste ${String(i + 1).padStart(4, "0")} — ${faker.helpers.arrayElement(["Tela", "Bateria", "Conector", "Cabo", "Teclado", "SSD"])}`,
     descricao: "Material fictício para testes",
-    sku: `FAKER-${String(i + 1).padStart(5, "0")}`,
+    sku: `FAKER-${options.tenantId ? options.runId + "-" : ""}${String(i + 1).padStart(5, "0")}`,
     categoria: "Peças",
     unidade: "un",
     quantidade:
@@ -331,14 +342,66 @@ function readTestEnvironment(options, environment = process.env) {
     throw Error(
       "SEED_TEST_PASSWORD deve ter pelo menos 8 caracteres e até 72 bytes.",
     );
+  // A porta local do túnel pode aceitar TCP mesmo com o destino remoto indisponível.
+  for (const [name, seconds] of Object.entries({
+    connect_timeout: 5,
+    pool_timeout: 10,
+    socket_timeout: 15,
+  })) {
+    const configured = Number(parsed.searchParams.get(name));
+    if (!(configured > 0 && configured <= seconds))
+      parsed.searchParams.set(name, String(seconds));
+  }
+  parsed.searchParams.set("application_name", "stoneflow-seed");
   return {
-    url,
+    url: parsed.toString(),
     password,
     target: `${parsed.hostname}:${parsed.port || 5432}/${database}`,
     customPassword: password !== DEFAULT_PASSWORD,
   };
 }
+async function selectSeedTenant(tx, plan, options) {
+  if (options.tenantId !== undefined) {
+    const id = options.tenantId;
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647)
+      throw Error("ID da empresa inválido.");
+    let tenant;
+    try {
+      [tenant] = await tx.$queryRaw`SELECT id, name FROM tenants WHERE id = ${id} FOR UPDATE NOWAIT`;
+    } catch (error) {
+      if (error.meta?.code === "55P03")
+        throw Error(`Empresa ${id} ocupada por outra operação. Tente novamente em alguns instantes.`);
+      throw error;
+    }
+    if (!tenant) throw Error(`Empresa ${id} não encontrada no banco de testes.`);
+    const email = plan.users.find(user => user.role === "TENANT_ADMIN").email;
+    const existing = await tx.user.findUnique({
+      where: { tenantId_email: { tenantId: id, email } },
+      select: { id: true },
+    });
+    if (existing)
+      throw Error(`O lote ${options.runId} já existe na empresa ${id}. Use outro --run-id.`);
+    return tenant;
+  }
+  if (await tx.tenant.findUnique({ where: { name: plan.tenant.name }, select: { id: true } }))
+    throw Error(`A empresa ${plan.tenant.name} já existe. Use outro --run-id. Nenhum dado existente foi apagado.`);
+  return tx.tenant.create({
+    data: {
+      ...plan.tenant,
+      status: "ACTIVE",
+      isActive: true,
+      timezone: "America/Sao_Paulo",
+      language: "pt-BR",
+      plan: "TEST",
+      createdAt: new Date(options.referenceDate.getTime() - 120 * DAY),
+      trialEndsAt: new Date(Date.now() + 365 * DAY),
+      currentPeriodEnd: new Date(Date.now() + 365 * DAY),
+    },
+  });
+}
+
 async function populate(prisma, plan, options, password) {
+  const report = options.onProgress || (() => {});
   const bcrypt = require("bcrypt");
   const stockFactory = require("./src/modules/inventory/service").createService;
   const orderFactory =
@@ -346,30 +409,12 @@ async function populate(prisma, plan, options, password) {
   const financeFactory =
     require("./src/modules/finances/service").createService;
   const hash = await bcrypt.hash(password, 12);
+  report("Abrindo transação e conferindo a empresa...");
   return prisma.$transaction(
     async (tx) => {
-      if (
-        await tx.tenant.findUnique({
-          where: { name: plan.tenant.name },
-          select: { id: true },
-        })
-      )
-        throw Error(
-          `A empresa ${plan.tenant.name} já existe. Use outro --run-id. Nenhum dado existente foi apagado.`,
-        );
-      const tenant = await tx.tenant.create({
-        data: {
-          ...plan.tenant,
-          status: "ACTIVE",
-          isActive: true,
-          timezone: "America/Sao_Paulo",
-          language: "pt-BR",
-          plan: "TEST",
-          createdAt: new Date(options.referenceDate.getTime() - 120 * DAY),
-          trialEndsAt: new Date(Date.now() + 365 * DAY),
-          currentPeriodEnd: new Date(Date.now() + 365 * DAY),
-        },
-      });
+      const tenant = await selectSeedTenant(tx, plan, options);
+      report(`Empresa #${tenant.id} selecionada. Criando usuários, locais e estoque...`);
+      const batch = options.tenantId ? ` [Faker ${options.runId}]` : "";
       // Os serviços compartilham a transação externa; não abrem transações aninhadas.
       const scoped = new Proxy(tx, {
         get(target, key) {
@@ -404,7 +449,7 @@ async function populate(prisma, plan, options, password) {
       ])
         locations.push(
           await tx.localizacao.create({
-            data: { tenantId: tenant.id, nome, tipo: "INTERNO" },
+            data: { tenantId: tenant.id, nome: nome + batch, tipo: "INTERNO" },
           }),
         );
       const items = [];
@@ -436,6 +481,7 @@ async function populate(prisma, plan, options, password) {
         items.push(item);
       }
       const catalog = [];
+      report("Criando serviços, clientes e aparelhos...");
       for (const row of plan.services)
         catalog.push(
           await tx.service.create({
@@ -478,7 +524,7 @@ async function populate(prisma, plan, options, password) {
       const type = await tx.orderType.create({
         data: {
           tenantId: tenant.id,
-          name: "Manutenção — TESTES FAKER",
+          name: "Manutenção — TESTES FAKER" + batch,
           description: "Checklist de testes",
           checklistTemplate: [
             {
@@ -492,6 +538,7 @@ async function populate(prisma, plan, options, password) {
       });
       let invoiceCount = 0,
         paymentCount = 0;
+      if (plan.orders.length) report(`Processando ${plan.orders.length} ordens de serviço...`);
       for (let i = 0; i < plan.orders.length; i++) {
         const row = plan.orders[i],
           service = catalog[row.serviceIndex],
@@ -639,7 +686,10 @@ async function populate(prisma, plan, options, password) {
           where: { orderId: order.id },
           data: { createdAt: eventDate },
         });
+        if ((i + 1) % 5 === 0 || i + 1 === plan.orders.length)
+          report(`Ordens processadas: ${i + 1}/${plan.orders.length}.`);
       }
+      if (plan.leads.length) report("Criando leads, oportunidades e tarefas...");
       for (let i = 0; i < plan.leads.length; i++) {
         const row = plan.leads[i],
           client = clients[row.clientIndex];
@@ -701,6 +751,7 @@ async function populate(prisma, plan, options, password) {
           },
         });
       }
+      report("Gravações concluídas. Confirmando a transação...");
       return {
         tenantId: tenant.id,
         tenantName: tenant.name,
@@ -726,14 +777,14 @@ async function main(argv = process.argv.slice(2)) {
   const options = optionsFrom(argv);
   if (options.help) {
     console.log(
-      "Uso: npm run seed:test -- [--apply] [--run-id demo] [--seed 42] [--date YYYY-MM-DD]\nQuantidades: --clients 150 --users 12 --equipments 240 --items 120 --orders 120 --leads 40\nSem --apply: somente prévia, sem conectar ao banco.\nConexão: TEST_DATABASE_URL em .env.test; --env-file caminho altera esse arquivo.\nBancos remotos genéricos exigem --allow-remote-test-database. Nenhum dado existente é excluído.",
+      "Uso: npm run seed:test -- [--apply] [--tenant-id 2] [--run-id demo] [--seed 42] [--date YYYY-MM-DD]\n--tenant-id seleciona uma empresa existente; se omitido, cria uma empresa fictícia.\nQuantidades: --clients 150 --users 12 --equipments 240 --items 120 --orders 120 --leads 40\nSem --apply: somente prévia, sem conectar ao banco.\nConexão: TEST_DATABASE_URL em .env.test; --env-file caminho altera esse arquivo.\nBancos remotos genéricos exigem --allow-remote-test-database. Nenhum dado existente é excluído.",
     );
     return;
   }
   const plan = buildPlan(options);
   console.log("DADOS FICTÍCIOS — Faker pt_BR");
   console.table({
-    empresa: plan.tenant.name,
+    empresa: options.tenantId ? `Empresa existente #${options.tenantId}` : plan.tenant.name,
     clientes: plan.clients.length,
     usuarios: plan.users.length,
     aparelhos: plan.equipments.length,
@@ -756,7 +807,16 @@ async function main(argv = process.argv.slice(2)) {
   const { PrismaClient } = require("@prisma/client");
   const prisma = new PrismaClient({ datasources: { db: { url: config.url } } });
   try {
-    const result = await populate(prisma, plan, options, config.password);
+    console.log("Testando a conexão com PostgreSQL...");
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch (error) {
+      const message = `PostgreSQL não respondeu em ${config.target}. Confira a conexão, as credenciais e, se usar SSH, o túnel.`;
+      throw Object.assign(new Error(message), { code: error.code });
+    }
+    const started = Date.now();
+    const onProgress = message => console.log(`[${Math.round((Date.now() - started) / 1000)}s] ${message}`);
+    const result = await populate(prisma, plan, { ...options, onProgress }, config.password);
     console.log("Dados criados em uma transação:");
     console.table(result);
     console.log(

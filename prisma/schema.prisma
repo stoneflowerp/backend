@@ -752,11 +752,30 @@ model Invoice {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   payments  Payment[]
+  nfseDocuments NfseDocument[]
 
   @@index([tenantId])
   @@index([status])
   @@map("invoices")
   @@index([tenantId, createdAt, id])
+}
+
+model NfseDocument {
+  id          Int      @id @default(autoincrement())
+  invoiceId   Int
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  environment Int
+  status      String
+  dpsId       String?
+  accessKey   String?
+  number      String?
+  xml         String?  @db.Text
+  updatedAt   DateTime @updatedAt
+
+  @@unique([invoiceId, environment])
+  @@unique([environment, accessKey])
+  @@unique([environment, dpsId])
+  @@map("nfse_documents")
 }
 
 model Payment {

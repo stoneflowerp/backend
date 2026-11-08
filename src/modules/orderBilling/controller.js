@@ -23,7 +23,10 @@ exports.getOrderBilling = handler(async (req, res) => {
     }),
     db.invoice.findMany({
       where: { orderServiceId: order.id, tenantId: req.user.tenantId },
-      include: { payments: true },
+      include: {
+        payments: true,
+        nfseDocuments: { where: { environment: 1, status: "AUTHORIZED" }, select: { number: true } },
+      },
     }),
   ]);
   const active = canonical.filter(
@@ -35,8 +38,8 @@ exports.getOrderBilling = handler(async (req, res) => {
       id: i.id,
       amount: i.total,
       issueDate: i.createdAt,
-      hasNf: i.nfeStatus === "autorizado",
-      nfNumber: i.nfeNumber,
+      hasNf: i.nfeStatus === "autorizado" || i.nfseDocuments.length > 0,
+      nfNumber: i.nfseDocuments[0]?.number ?? i.nfeNumber,
       source: "invoice",
     })),
   ];
