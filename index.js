@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 app.use(cors({
   origin: '*',
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -67,6 +67,7 @@ app.use('/dashboard', require('./src/routes/dashboard'));
 app.use('/cnpj', require('./src/modules/clients/fetchClients'));
 app.use('/tenants', require('./src/routes/tenants'));
 app.use('/panel', require('./src/routes/panel'));
+app.use('/platform-admin', require('./src/routes/platformAdmin'));
 app.use('/subscription', require('./src/routes/subscription'));
 app.use(require('./src/modules/monthlyPayment/controller'));
 

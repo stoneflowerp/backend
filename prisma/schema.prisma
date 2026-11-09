@@ -150,7 +150,7 @@ model Tenant {
   services        Service[]
   opportunities   Opportunity[]
   tasks           Task[]
-
+  platformAudit   PlatformTenantAudit[]
   commercialSignup CommercialSignup?
 
   @@index([subdomain])
@@ -203,6 +203,21 @@ model CommercialWebhookEvent {
 // ---------------------
 // USER
 // ---------------------
+
+model PlatformTenantAudit {
+  id        Int      @id @default(autoincrement())
+  tenantId  Int
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actor     String
+  action    String
+  reason    String
+  previous  Json?
+  next      Json
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt, id])
+  @@map("platform_tenant_audit")
+}
 
 model User {
   id       Int    @id @default(autoincrement())

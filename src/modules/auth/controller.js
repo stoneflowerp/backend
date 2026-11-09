@@ -104,7 +104,9 @@ exports.login = async (req, res) => {
       periodoPagoValido =
         tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
     if (!trialValido && !periodoPagoValido) {
-      const billing = await require("../monthlyPayment/service").billingLink(tenant.id);
+      const billing = process.env.ASAAS_ENVIRONMENT
+        ? await require("../monthlyPayment/service").billingLink(tenant.id)
+        : { managed: false, url: null };
       if (!["ADMIN", "TENANT_ADMIN"].includes(user.role)) billing.url = null;
       return res.status(402).json({
         error: "Seu acesso expirou. Regularize sua assinatura.",

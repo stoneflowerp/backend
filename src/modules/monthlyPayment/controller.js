@@ -10,7 +10,9 @@ function handle(operation) {
     try {
       await operation(req, res);
     } catch (error) {
-      if (!error.status) console.error("Falha no faturamento comercial", error.code || error.name);
+      if (!error.status) console.error("Falha no faturamento comercial", error.code || error.errorCode || error.name);
+      if (error.name === "PrismaClientInitializationError")
+        return res.status(503).json({ error: "O banco de dados está indisponível. Tente novamente em instantes." });
       res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível concluir a operação." });
     }
   };
