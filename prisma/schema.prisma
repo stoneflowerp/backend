@@ -151,9 +151,53 @@ model Tenant {
   opportunities   Opportunity[]
   tasks           Task[]
 
+  commercialSignup CommercialSignup?
+
   @@index([subdomain])
   @@index([domain])
   @@map("tenants")
+}
+
+model CommercialSignup {
+  id              String    @id
+  tenantId        Int?      @unique
+  tenant          Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  companyDocument String
+  openDocument    String?   @unique
+  companyName     String?
+  adminName       String?
+  adminEmail      String?
+  passwordHash    String?
+  priceCents      Int
+  status          String    @default("PENDING")
+  checkoutId      String?   @unique
+  subscriptionId  String?   @unique
+  canceledAt      DateTime?
+  createdAt       DateTime  @default(now())
+  charges         CommercialCharge[]
+
+  @@map("commercial_signups")
+}
+
+model CommercialCharge {
+  id         String           @id
+  signupId   String
+  signup     CommercialSignup @relation(fields: [signupId], references: [id], onDelete: Restrict)
+  valueCents Int
+  dueDate    String
+  state      String
+  invoiceUrl String?
+
+  @@index([signupId, state, dueDate])
+  @@map("commercial_charges")
+}
+
+model CommercialWebhookEvent {
+  id          String   @id
+  kind        String
+  processedAt DateTime @default(now())
+
+  @@map("commercial_webhook_events")
 }
 
 // ---------------------

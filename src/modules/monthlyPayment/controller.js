@@ -1,67 +1,36 @@
 const express = require("express");
-const axios = require("axios");
-
+const { rateLimit } = require("./rateLimit");
+const asaas = require("./asaas");
+const service = require("./service");
 const router = express.Router();
 
-router.post("/create-payment", async (req, res) => {
-  try {
-    const { tenantId } = req.body;
-
-    // buscar tenant
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenantId }
-    });
-
-    if (!tenant) {
-      return res.status(404).json({
-        error: "Tenant não encontrado"
-      });
+function handle(operation) {
+  return async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      await operation(req, res);
+    } catch (error) {
+      if (!error.status) console.error("Falha no faturamento comercial", error.code || error.name);
+      res.status(error.status || 500).json({ error: error.status ? error.message : "Não foi possível concluir a operação." });
     }
+  };
+}
 
-    // criar cliente no Asaas
-    const customerResponse = await axios.post(
-      "https://sandbox.asaas.com/api/v3/customers",
-      {
-        name: tenant.companyName,
-        email: tenant.companyEmail,
-        mobilePhone: tenant.companyPhone,
-        cpfCnpj: tenant.companyDocument,
-      },
-      {
-        headers: {
-          access_token: process.env.ASAAS_API_KEY,
-        },
-      }
-    );
+router.post("/billing/checkout", rateLimit(), handle(async (req, res) => {
+  const config = asaas.configuration();
+  const result = await service.start(req.body, asaas.client(config), config);
+  res.status(201).json(result);
+}));
 
-    const customerId = customerResponse.data.id;
+router.get("/billing/checkout/:reference", handle(async (req, res) => {
+  res.json(await service.status(req.params.reference));
+}));
 
-    // criar cobrança PIX
-    const paymentResponse = await axios.post(
-      "https://sandbox.asaas.com/api/v3/payments",
-      {
-        customer: customerId,
-        billingType: "PIX",
-        value: 97,
-        dueDate: new Date().toISOString().split("T")[0],
-        description: "Mensalidade StoneFlow ERP",
-      },
-      {
-        headers: {
-          access_token: process.env.ASAAS_API_KEY,
-        },
-      }
-    );
-
-    return res.json(paymentResponse.data);
-
-  } catch (error) {
-    console.error(error.response?.data || error);
-
-    return res.status(500).json({
-      error: "Erro ao criar cobrança"
-    });
-  }
-});
+router.post("/webhooks/asaas", handle(async (req, res) => {
+  const config = asaas.configuration();
+  asaas.verifyWebhook(req.get("asaas-access-token"), config.token);
+  await service.webhook(req.body, asaas.client(config), config);
+  res.json({ received: true });
+}));
 
 module.exports = router;

@@ -68,6 +68,7 @@ app.use('/cnpj', require('./src/modules/clients/fetchClients'));
 app.use('/tenants', require('./src/routes/tenants'));
 app.use('/panel', require('./src/routes/panel'));
 app.use('/subscription', require('./src/routes/subscription'));
+app.use(require('./src/modules/monthlyPayment/controller'));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT,"0.0.0.0", () => console.log(`Server on ${PORT}`));

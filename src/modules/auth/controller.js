@@ -103,7 +103,9 @@ exports.login = async (req, res) => {
       trialValido = tenant.trialEndsAt && now <= new Date(tenant.trialEndsAt),
       periodoPagoValido =
         tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
-    if (!trialValido && !periodoPagoValido)
+    if (!trialValido && !periodoPagoValido) {
+      const billing = await require("../monthlyPayment/service").billingLink(tenant.id);
+      if (!["ADMIN", "TENANT_ADMIN"].includes(user.role)) billing.url = null;
       return res.status(402).json({
         error: "Seu acesso expirou. Regularize sua assinatura.",
         code: "SUBSCRIPTION_EXPIRED",
@@ -117,7 +119,9 @@ exports.login = async (req, res) => {
           monthlyPrice: tenant.monthlyPrice,
         },
         user: { id: user.id, email: user.email, name: user.name },
+        billing,
       });
+    }
     const token = require("./session").signSession(user, tenant);
     res.json({
       token,
