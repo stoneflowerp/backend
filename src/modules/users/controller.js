@@ -4,6 +4,7 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const bcrypt = require('bcrypt');
 const PDFDocument = require('pdfkit');
+const { canManageUserRole } = require("../platformAdmin/policy");
 
 /**
  * GET /users
@@ -65,6 +66,9 @@ exports.createUser = async (req, res) => {
     if (!['ADMIN', 'TENANT_ADMIN'].includes(req.user?.role)) {
       return res.status(403).json({ error: 'Acesso negado' });
     }
+
+    if (!canManageUserRole(req.user, role))
+      return res.status(403).json({ error: 'Acesso negado ao perfil de administração da plataforma.' });
 
     // Validações
     if (!name || !email || !password || !role) {
@@ -157,6 +161,9 @@ exports.updateUser = async (req, res) => {
       return res.status(404).json({ error: 'Usuário não encontrado' });
     }
 
+    if (!canManageUserRole(req.user, role, existingUser.role))
+      return res.status(403).json({ error: 'Acesso negado ao perfil de administração da plataforma.' });
+
     // ✅ Se está alterando email, validar unicidade no tenant
     if (email && email.toLowerCase() !== existingUser.email) {
       const duplicate = await prisma.user.findFirst({
@@ -198,7 +205,7 @@ exports.updateUser = async (req, res) => {
     }
 
     const updated = await prisma.user.update({
-      where: { id: userId },
+      where: { id: userId, tenantId, ...(canManageUserRole(req.user, "ADMIN") ? {} : { role: { not: "ADMIN" } }) },
       data,
       select: {
         id: true,
@@ -228,7 +235,11 @@ exports.updateUser = async (req, res) => {
 exports.deleteUser=require('../finances/invoiceController').handler(async(req,res)=>{
  if(!['ADMIN','TENANT_ADMIN'].includes(req.user.role))return res.status(403).json({error:'Acesso negado'});
  const key=require('../finances/domain').id(req.params.id);if(key===req.user.id)return res.status(409).json({error:'Não é permitido inativar o próprio usuário'});
- const result=await prisma.user.updateMany({where:{id:key,tenantId:req.user.tenantId},data:{status:'Inativo'}});if(!result.count)return res.status(404).json({error:'Usuário não encontrado'});res.json({inactivated:true,message:'Usuário inativado; histórico preservado'});
+ const result=await prisma.user.updateMany({
+   where:{id:key,tenantId:req.user.tenantId,...(canManageUserRole(req.user, "ADMIN") ? {} : { role: { not: "ADMIN" } })},
+   data:{status:'Inativo'}
+ });
+ if(!result.count)return res.status(404).json({error:'Usuário não encontrado'});res.json({inactivated:true,message:'Usuário inativado; histórico preservado'});
 });
 
 /**

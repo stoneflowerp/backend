@@ -2,6 +2,7 @@ const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const { canManageUserRole } = require("../platformAdmin/policy");
 
 async function resolveTenantFromRequest(req) {
   if (req.body?.tenantId) {
@@ -47,6 +48,8 @@ exports.register = async (req, res) => {
     if (req.user.role !== "ADMIN" && req.user.role !== "TENANT_ADMIN") {
       return res.status(403).send("Acesso negado");
     }
+    if (!canManageUserRole(req.user, role))
+      return res.status(403).json({ error: "Acesso negado ao perfil de administração da plataforma." });
 
     let tenant = null;
     if (req.user.role === "TENANT_ADMIN") {

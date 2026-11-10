@@ -2,6 +2,7 @@ const bcrypt = require("bcrypt");
 const { prisma } = require("../../utils/prisma");
 const { cents, fail, id } = require("../finances/domain");
 const { pagination } = require("../../utils/pagination");
+const { PRINCIPAL_TENANT_ID } = require("./policy");
 const { ensureAvailable, provisionTenant } = require("../auth/provisionTenant");
 
 const fields = {
@@ -114,6 +115,8 @@ function createService(db = prisma) {
         fail("A empresa foi alterada. Atualize a lista e tente novamente.", 409);
       const now = new Date();
       const nextState = accessState({ ...before, ...changes }, now);
+      if (target === PRINCIPAL_TENANT_ID && ["BLOCKED", "OVERDUE"].includes(nextState))
+        fail("A empresa principal precisa manter acesso para administrar a plataforma.", 409);
       const after = await tx.tenant.update({
         where: { id: target },
         data: { ...changes, status: nextState, updatedAt: new Date(Math.max(now.getTime(), before.updatedAt.getTime() + 1)) },
