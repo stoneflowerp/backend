@@ -11,6 +11,7 @@ test("money: finite amounts, exact cent accumulation, discounted tax base", () =
     d.totals({ subtotal: 100, expensesTotal: 20, discount: 20, taxRate: 10 }),
     {
       subtotal: 100,
+      partsTotal: 0,
       expensesTotal: 20,
       discount: 20,
       taxRate: 10,
@@ -205,12 +206,14 @@ test("creation uses submitted values and tenant; duplicate or legacy OS is block
   const inv = await svc.create(7, {
     orderServiceId: 12,
     subtotal: 350,
+    partsTotal: 900,
     discount: 50,
     taxRate: 10,
     dueDate: "2026-12-10",
     paymentMethod: "DINHEIRO",
   });
   assert.equal(inv.total, 330);
+  assert.equal(inv.partsTotal, 0);
   assert.equal(captured.tenantId, 7);
   assert.equal(captured.paymentMethod, "DINHEIRO");
   assert.equal(inv.status, "emitida");
@@ -225,19 +228,56 @@ test("creation uses submitted values and tenant; duplicate or legacy OS is block
     status: 409,
   });
 });
-test("OS invoice calculation defaults to no tax, includes only approved expenses", async () => {
+test("billing from the order ignores the amount submitted by the client", async (t) => {
+  const finance = require("../src/modules/finances/service");
+  const { createOrderInvoice } = require("../src/modules/orderBilling/controller");
+  const create = t.mock.method(finance, "create", async () => ({ total: 175 }));
+  const response = {
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  await createOrderInvoice({
+    user: { tenantId: 7 },
+    params: { id: "12" },
+    body: { amount: 1, dueDate: "2026-12-10" },
+  }, response);
+  assert.deepEqual(create.mock.calls[0].arguments, [
+    7,
+    { orderServiceId: "12", dueDate: "2026-12-10", paymentMethod: "NAO_INFORMADO" },
+    { fromOrder: true },
+  ]);
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.body.invoice.amount, 175);
+});
+test("OS invoices use itemized services, net consumed parts and approved expenses", async () => {
   let captured;
+  const screen = { nome: "Tela", precoVenda: 39.95 };
+  const returned = { nome: "Cabo", precoVenda: null };
+  const order = {
+    status: "FINISHED",
+    billingValue: 250,
+    serviceItems: [
+      { quantity: 2, unitPrice: 30, totalPrice: null },
+      { quantity: 1, service: { price: 25.1 }, unitPrice: null, totalPrice: null },
+    ],
+    orderParts: [
+      { itemId: 1, quantidade: 3, item: screen },
+      { itemId: 1, quantidade: -1, item: screen },
+      { itemId: 2, quantidade: 1, item: returned },
+      { itemId: 2, quantidade: -1, item: returned },
+    ],
+    expenses: [
+      { amount: 10, approved: true },
+      { amount: 500, approved: false },
+    ],
+  };
   const db = {
     $queryRaw: async () => [{ id: 1 }],
     orderService: {
-      findFirst: async () => ({
-        status: "FINISHED",
-        serviceItems: [{ quantity: 2, unitPrice: 30, totalPrice: null }],
-        expenses: [
-          { amount: 10, approved: true },
-          { amount: 500, approved: false },
-        ],
-      }),
+      findFirst: async ({ include }) => {
+        assert.equal(include.orderParts.where.item.tenantId, 1);
+        return order;
+      },
     },
     orderInvoice: { count: async () => 0 },
     orderPayment: { count: async () => 0 },
@@ -250,11 +290,30 @@ test("OS invoice calculation defaults to no tax, includes only approved expenses
     },
     $transaction: async (fn) => fn(db),
   };
-  await createService(db).create(1, { orderServiceId: 1 }, { fromOrder: true });
-  assert.equal(captured.subtotal, 60);
+  const service = createService(db);
+  const input = { orderServiceId: 1, subtotal: 1, expensesTotal: 1, partsTotal: 1 };
+  await service.create(1, input, { fromOrder: true });
+  assert.equal(captured.subtotal, 85.1);
+  assert.equal(captured.partsTotal, 79.9);
   assert.equal(captured.expensesTotal, 10);
   assert.equal(captured.taxRate, 0);
-  assert.equal(captured.total, 70);
+  assert.equal(captured.total, 175);
+
+  order.serviceItems = [];
+  await service.create(1, { ...input, discount: 9.9, taxRate: 10 }, { fromOrder: true });
+  assert.equal(captured.subtotal, 250);
+  assert.equal(captured.taxAmount, 33);
+  assert.equal(captured.total, 363);
+
+  order.orderParts.push({ itemId: 2, quantidade: 1, item: returned });
+  captured = undefined;
+  await assert.rejects(service.create(1, input, { fromOrder: true }), {
+    status: 409, message: /Cadastre o preço de venda.*Cabo/,
+  });
+  assert.equal(captured, undefined);
+  returned.precoVenda = 0;
+  await service.create(1, input, { fromOrder: true });
+  assert.equal(captured.total, 339.9);
 });
 test("reconciliation reports inconsistencies without inventing or changing receipts", () => {
   const rows = [
