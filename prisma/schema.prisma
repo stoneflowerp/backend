@@ -152,6 +152,7 @@ model Tenant {
   tasks           Task[]
   platformAudit   PlatformTenantAudit[]
   commercialSignup CommercialSignup?
+  quotes Quote[]
 
   @@index([subdomain])
   @@index([domain])
@@ -373,6 +374,135 @@ model Note {
 // ORDER TYPE & CHECKLIST
 // ---------------------
 
+enum QuoteStatus {
+  RASCUNHO
+  ENVIADO
+  APROVADO
+  REPROVADO
+  EXPIRADO
+  CANCELADO
+  CONVERTIDO_EM_OS
+  SUBSTITUIDO
+}
+
+enum QuoteItemType {
+  PART
+  SERVICE
+}
+
+model Quote {
+  id          Int @id @default(autoincrement())
+  tenantId    Int
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  number      Int
+  revision    Int @default(1)
+  status      QuoteStatus @default(RASCUNHO)
+  clientId    Int
+  equipmentId Int
+  technicianId Int?
+  customerSnapshot Json?
+  orderId     Int?
+  order       OrderService? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  appliedToOrder Boolean @default(false)
+  reportedIssue String
+  diagnosis   String
+  accessories String?
+  condition   String?
+  serial      String?
+  internalNotes String?
+  customerNotes String?
+  terms       String?
+  issuedAt    DateTime @default(now())
+  validUntil  DateTime
+  executionDays Int
+  warrantyDays Int
+  discountCents Int @default(0)
+  surchargeCents Int @default(0)
+  diagnosticCents Int @default(0)
+  subtotalCents Int
+  totalCents  Int
+  approvedCents Int?
+  approvedAt  DateTime?
+  sentAt      DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       QuoteItem[]
+  events      QuoteEvent[]
+  links       QuoteLink[]
+  forecasts   QuoteForecast[]
+
+  @@unique([tenantId, number, revision])
+  @@index([tenantId, status, issuedAt, id])
+  @@index([status, validUntil])
+  @@index([tenantId, orderId])
+  @@map("quotes")
+}
+
+model QuoteItem {
+  id           Int @id @default(autoincrement())
+  quoteId      Int
+  quote        Quote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  type         QuoteItemType
+  partId       Int?
+  serviceId    Int?
+  description  String
+  quantity     Int
+  unitCents    Int
+  costCents    Int?
+  discountCents Int
+  totalCents   Int
+  optional     Boolean @default(false)
+  accepted     Boolean?
+
+  @@index([quoteId])
+  @@map("quote_items")
+}
+
+model QuoteEvent {
+  id          Int @id @default(autoincrement())
+  quoteId     Int
+  quote       Quote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  actorId     Int?
+  action      String
+  previous    Json?
+  next        Json?
+  reason      String?
+  channel     String?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([quoteId, id])
+  @@map("quote_events")
+}
+
+model QuoteLink {
+  id        Int @id @default(autoincrement())
+  quoteId   Int
+  quote     Quote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("quote_links")
+}
+
+model QuoteForecast {
+  id          Int @id @default(autoincrement())
+  quoteId     Int
+  quote       Quote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  kind        String
+  installment Int
+  amountCents Int
+  dueDate     DateTime
+  method      String?
+  invoiceId   Int?
+
+  @@unique([quoteId, kind, installment])
+  @@map("quote_forecasts")
+}
+
 model OrderType {
   id       Int    @id @default(autoincrement())
   tenantId Int
@@ -460,6 +590,7 @@ model OrderService {
   startedAt            DateTime?
   startLocation        Json?
   serviceItems         OrderServiceItem[]
+  quotes               Quote[]
   expenses             Expense[]
   invoices             Invoice[]
 
@@ -574,6 +705,7 @@ model ItemEstoque {
   categoria        String?
   unidade          String?
   quantidade       Int                   @default(0)
+  precoVenda       Float?
   estoqueMinimo    Int                   @default(0)
   ativo            Boolean               @default(true)
   localizacaoId    Int?
@@ -786,6 +918,7 @@ model Invoice {
   orderService   OrderService @relation(fields: [orderServiceId], references: [id], onDelete: Cascade)
 
   subtotal      Float @default(0)
+  partsTotal    Float @default(0)
   expensesTotal Float @default(0)
   taxRate       Float @default(0)
   taxAmount     Float @default(0)
