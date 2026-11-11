@@ -3,6 +3,7 @@ const { prisma } = require("../../utils/prisma");
 const { cents, fail, id } = require("../finances/domain");
 const { pagination } = require("../../utils/pagination");
 const { PRINCIPAL_TENANT_ID } = require("./policy");
+const periods = require("./accessPeriods");
 const { ensureAvailable, provisionTenant } = require("../auth/provisionTenant");
 
 const fields = {
@@ -52,22 +53,19 @@ function createService(db = prisma) {
   async function tenants(query) {
     const { offset, limit, page } = pagination(query);
     const now = new Date();
-    const validPeriod = { OR: [{ currentPeriodEnd: { gte: now } }, { trialEndsAt: { gte: now } }] };
-    const accessible = { isActive: true, ...validPeriod };
+    const accessible = { isActive: true, ...periods.validPeriod(now) };
     const blocked = { isActive: false };
-    const overdue = {
-      isActive: true,
-      AND: ["currentPeriodEnd", "trialEndsAt"].map(field => ({
-        OR: [{ [field]: null }, { [field]: { lt: now } }],
-      })),
-    };
+    const overdue = periods.overdue(now);
     const status = query.status;
-    if (status && !["accessible", "blocked", "overdue"].includes(status))
+    if (status && !["accessible", "blocked", "overdue", "expiring", "subscription-overdue"].includes(status))
       fail("Filtro de acesso inválido.");
     const search = query.search === undefined ? "" : text(query.search, "Busca", 100, 0);
     const digits = search.replace(/[.\/-]/g, "");
     const formattedCnpj = digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
-    const filters = { accessible, blocked, overdue };
+    const filters = {
+      accessible, blocked, overdue, expiring: periods.expiring(now),
+      "subscription-overdue": periods.billingOverdue(now),
+    };
     const where = { AND: [
       status ? filters[status] : {},
       ...(search ? [{ OR: [

@@ -14,4 +14,4 @@ function canManageUserRole(actor, ...roles) {
   return actor.tenantId !== PRINCIPAL_TENANT_ID || isPlatformAdmin(actor) || !roles.includes("ADMIN");
 }
 
-module.exports = { PRINCIPAL_TENANT_ID, requirePlatformAdmin, canManageUserRole };
+module.exports = { PRINCIPAL_TENANT_ID, isPlatformAdmin, requirePlatformAdmin, canManageUserRole };

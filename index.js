@@ -68,6 +68,7 @@ app.use('/task', require('./src/routes/task'));
 app.use('/leads', require('./src/routes/leads'));
 app.use('/opportunity', require('./src/routes/opportunity'));
 app.use('/dashboard', require('./src/routes/dashboard'));
+app.use('/notifications', require('./src/routes/notifications'));
 app.use('/cnpj', require('./src/modules/clients/fetchClients'));
 app.use('/tenants', require('./src/routes/tenants'));
 app.use('/panel', require('./src/routes/panel'));
