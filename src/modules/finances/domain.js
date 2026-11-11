@@ -95,11 +95,12 @@ function view(invoice, now = new Date()) {
 }
 function totals({
   subtotal = 0,
+  partsTotal = 0,
   expensesTotal = 0,
   discount = 0,
   taxRate = 0,
 }) {
-  const base = cents(subtotal) + cents(expensesTotal);
+  const base = cents(subtotal) + cents(partsTotal) + cents(expensesTotal);
   const reduction = cents(discount, "Desconto");
   const rate = Number(taxRate);
   if (!Number.isFinite(rate) || rate < 0 || rate > 100 || reduction > base)
@@ -109,6 +110,7 @@ function totals({
   if (total <= 0) fail("O total da fatura deve ser positivo");
   return {
     subtotal: cents(subtotal) / 100,
+    partsTotal: cents(partsTotal) / 100,
     expensesTotal: cents(expensesTotal) / 100,
     discount: reduction / 100,
     taxRate: rate,

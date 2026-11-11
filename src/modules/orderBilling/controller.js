@@ -1,17 +1,24 @@
 const finance = require("../finances/service");
 const { handler } = require("../finances/invoiceController");
 const d = require("../finances/domain");
+const { billableRelations, orderAmounts } = require("../finances/orderAmounts");
 const db = finance.db;
-async function orderFor(tenantId, orderId, tx = db) {
-  const order = await tx.orderService.findFirst({
+async function orderFor(tenantId, orderId, include) {
+  const order = await db.orderService.findFirst({
     where: { id: d.id(orderId), tenantId: d.id(tenantId) },
-    include: { client: true, serviceItems: true },
+    include,
   });
   if (!order) d.fail("OS não encontrada", 404);
   return order;
 }
 exports.getOrderBilling = handler(async (req, res) => {
-  const order = await orderFor(req.user.tenantId, req.params.id);
+  const tenantId = d.id(req.user.tenantId);
+  const order = await orderFor(tenantId, req.params.id, {
+    client: true,
+    ...billableRelations(tenantId),
+  });
+  const charges = orderAmounts(order);
+  const { expenses, orderParts, ...orderDetails } = order;
   const [legacyInvoices, legacyPayments, canonical] = await Promise.all([
     db.orderInvoice.findMany({
       where: { orderId: order.id, order: { tenantId: req.user.tenantId } },
@@ -47,32 +54,30 @@ exports.getOrderBilling = handler(async (req, res) => {
   const totalInvoiced = invoices.reduce((sum, i) => sum + d.cents(i.amount), 0),
     totalPaid = payments.reduce((sum, p) => sum + d.cents(p.amount), 0),
     balance = totalInvoiced - totalPaid;
+  const summary = {
+    totalInvoiced: totalInvoiced / 100,
+    totalPaid: totalPaid / 100,
+    balance: balance / 100,
+    status: !invoices.length
+      ? "nao_faturado"
+      : balance === 0
+        ? "quitado"
+        : balance > 0
+          ? "aberto"
+          : "overpaid",
+  };
   res.json({
     order: {
-      ...order,
+      ...orderDetails,
       client: order.client.name,
       finishedAt: order.closedAt,
-      serviceTotal:
-        order.serviceItems.reduce(
-          (sum, i) =>
-            sum + d.cents(i.totalPrice ?? (i.unitPrice ?? 0) * i.quantity),
-          0,
-        ) / 100,
+      serviceTotal: charges.serviceTotal,
     },
+    charges,
     invoices,
     payments,
-    summary: {
-      totalInvoiced: totalInvoiced / 100,
-      totalPaid: totalPaid / 100,
-      balance: balance / 100,
-      status: !invoices.length
-        ? "nao_faturado"
-        : balance === 0
-          ? "quitado"
-          : balance > 0
-            ? "aberto"
-            : "overpaid",
-    },
+    summary,
+    totals: summary,
   });
 });
 exports.createOrderInvoice = handler(async (req, res) => {
@@ -82,10 +87,9 @@ exports.createOrderInvoice = handler(async (req, res) => {
     );
   const invoice = await finance.create(req.user.tenantId, {
     orderServiceId: req.params.id,
-    subtotal: req.body.amount,
     dueDate: req.body.dueDate,
     paymentMethod: "NAO_INFORMADO",
-  });
+  }, { fromOrder: true });
   res.status(201).json({
     invoice: {
       ...invoice,

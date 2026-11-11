@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 const { PrismaClient } = require("@prisma/client");
 const domain = require("./domain");
+const { billableRelations, orderAmounts } = require("./orderAmounts");
 const prisma = new PrismaClient();
 const include = {
   payments: { orderBy: { paidAt: "desc" } },
@@ -77,14 +78,15 @@ function createService(db = prisma) {
       await tx.$queryRaw`SELECT id FROM order_services WHERE id = ${domain.id(orderId)} AND "tenantId" = ${domain.id(tenantId)} FOR UPDATE`;
     if (!rows.length) domain.fail("OS não encontrada", 404);
   }
-  async function create(tenantId, input, { fromOrder = false } = {}) {
+  async function create(tenantId, input, { fromOrder = false, transaction } = {}) {
     const orderId = domain.id(input.orderServiceId);
-    return db.$transaction(async (tx) => {
+    const write = async (tx) => {
       await lockOrder(tx, tenantId, orderId);
       const order = await tx.orderService.findFirst({
         where: { id: orderId, tenantId: domain.id(tenantId) },
-        include: { serviceItems: true, expenses: true },
+        ...(fromOrder && { include: billableRelations(domain.id(tenantId)) }),
       });
+      if (!order) domain.fail("OS não encontrada", 404);
       if (order.status === "CANCELED")
         domain.fail("Não é possível faturar uma OS cancelada");
       // Legacy entries must be reconciled before starting a second ledger for the same OS.
@@ -102,22 +104,24 @@ function createService(db = prisma) {
         })
       )
         domain.fail("Já existe uma fatura ativa para esta OS", 409);
-      const subtotal = fromOrder
-        ? order.serviceItems.length
-          ? order.serviceItems.reduce(
-              (sum, i) =>
-                sum +
-                domain.cents(i.totalPrice ?? (i.unitPrice ?? 0) * i.quantity),
-              0,
-            ) / 100
-          : (order.billingValue ?? 0)
-        : input.subtotal;
-      const expensesTotal = fromOrder
-        ? order.expenses
-            .filter((e) => e.approved)
-            .reduce((sum, e) => sum + domain.cents(e.amount), 0) / 100
-        : (input.expensesTotal ?? 0);
-      const amounts = domain.totals({ ...input, subtotal, expensesTotal });
+      const base = fromOrder
+        ? orderAmounts(order)
+        : { subtotal: input.subtotal, expensesTotal: input.expensesTotal ?? 0 };
+      if (base.unpricedParts?.length)
+        domain.fail(
+          `Cadastre o preço de venda das peças consumidas: ${base.unpricedParts.map((part) => part.name).join(", ")}.`,
+          409,
+        );
+      if (base.usageMismatch)
+        domain.fail("Confira o consumo de peças em relação ao orçamento aprovado antes de faturar.", 409);
+      if (base.agreedDiscount !== undefined && (Number(input.taxRate ?? 0) !== 0 || Number(input.discount ?? 0) !== 0))
+        domain.fail("A fatura da OS deve respeitar os valores do orçamento aprovado.", 409);
+      const amounts = domain.totals({
+        ...base,
+        expensesTotal: base.expensesTotal + (base.surcharge ?? 0),
+        discount: base.agreedDiscount ?? input.discount,
+        taxRate: input.taxRate,
+      });
       const status = input.status ?? "emitida";
       if (!["rascunho", "emitida"].includes(status))
         domain.fail("Status inicial inválido");
@@ -134,7 +138,8 @@ function createService(db = prisma) {
         include,
       });
       return domain.view(invoice);
-    });
+    };
+    return transaction ? write(transaction) : db.$transaction(write);
   }
   async function pay(tenantId, invoiceId, input) {
     const amount = domain.cents(

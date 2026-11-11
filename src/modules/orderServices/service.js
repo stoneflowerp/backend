@@ -34,6 +34,7 @@ function createService(db = prisma) {
     serviceItems: { include: { service: true } },
     reservaEstoques: { include: { item: true } },
     orderParts: { include: { item: true } },
+    quotes: { where: { appliedToOrder: true }, select: { id: true }, take: 1 },
     expenses: true,
   };
   async function get(tenantId, key, tx = db) {
@@ -188,7 +189,7 @@ function createService(db = prisma) {
       data.checklistResponses = input.checklist ?? input.checklistResponses;
     return data;
   }
-  async function create(user, input) {
+  async function create(user, input, transaction) {
     authorize(user);
     if (user.role === "TECHNICIAN") fail("Acesso negado", 403);
     if (typeof input.description !== "string" || !input.description.trim())
@@ -200,7 +201,7 @@ function createService(db = prisma) {
       !["OPEN", "IN_PROGRESS", "PENDING"].includes(input.status)
     )
       fail("Status inicial inválido");
-    return db.$transaction(async (tx) => {
+    const write = async (tx) => {
       await tx.$queryRaw`SELECT id FROM tenants WHERE id=${id(user.tenantId)} FOR UPDATE`;
       const refs = await references(tx, user.tenantId, input),
         data = fields(input);
@@ -286,13 +287,14 @@ function createService(db = prisma) {
           { locked: true },
         );
       return get(user.tenantId, order.id, tx);
-    });
+    };
+    return transaction ? write(transaction) : db.$transaction(write);
   }
-  async function update(user, key, input) {
+  async function update(user, key, input, transaction) {
     for (const field of ["reserveItems", "partsUsed"])
       if (input[field] !== undefined && !Array.isArray(input[field]))
         fail("Lista inválida: " + field);
-    return db.$transaction(async (tx) => {
+    const write = async (tx) => {
       await tx.$queryRaw`SELECT id FROM order_services WHERE id=${id(key)} AND "tenantId"=${id(user.tenantId)} FOR UPDATE`;
       const current = await get(user.tenantId, key, tx);
       authorize(user, current);
@@ -313,6 +315,11 @@ function createService(db = prisma) {
         fail("Informe o motivo da pendência");
       const refs = await references(tx, user.tenantId, input, current),
         data = fields(input);
+      if (current.quotes?.length && (
+        refs.clientId !== current.clientId || refs.equipmentId !== (current.equipmentId ?? null) ||
+        input.services !== undefined ||
+        (input.billingValue !== undefined && (data.billingValue ?? null) !== (current.billingValue ?? null))
+      )) fail("Os dados comerciais desta OS seguem o orçamento aprovado", 409);
       if (
         user.role === "TECHNICIAN" &&
         (refs.clientId !== current.clientId ||
@@ -500,7 +507,8 @@ function createService(db = prisma) {
         data: { ...refs, ...data },
       });
       return get(user.tenantId, current.id, tx);
-    });
+    };
+    return transaction ? write(transaction) : db.$transaction(write);
   }
   return { db, get, create, update, include };
 }

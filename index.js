@@ -1,6 +1,7 @@
 const express = require('express');
 require('dotenv').config();
 const app = express();
+if (process.env.QUOTE_TRUST_PROXY) app.set("trust proxy", process.env.QUOTE_TRUST_PROXY);
 const { PrismaClient } = require('@prisma/client');
 const cors = require('cors');
 const prisma = new PrismaClient();
@@ -43,6 +44,9 @@ if (process.env.NODE_ENV !== 'production') {
 
 app.use('/clients', require('./src/routes/clients'));
 app.use('/orders', require('./src/routes/orderServices'));
+const quotes = require('./src/routes/quotes');
+app.use('/quotes', quotes.router);
+app.use('/public/quotes', quotes.publicRouter);
 app.use('/leads', require('./src/routes/leads'));
 app.use('/notes', require('./src/routes/notes'));
 app.use('/auth', require('./src/routes/auth'))
@@ -73,3 +77,17 @@ app.use(require('./src/modules/monthlyPayment/controller'));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT,"0.0.0.0", () => console.log(`Server on ${PORT}`));
+let expirationRunning = false;
+async function expireQuotes() {
+  if (expirationRunning) return;
+  expirationRunning = true;
+  try {
+    await quotes.expireDue();
+  } catch (error) {
+    console.error("Falha ao expirar orçamentos", error.message);
+  } finally {
+    expirationRunning = false;
+  }
+}
+void expireQuotes();
+setInterval(expireQuotes, 60000).unref();

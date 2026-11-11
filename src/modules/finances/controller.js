@@ -72,12 +72,13 @@ exports.generatePdfInvoice = async (req, res) => {
     doc.pipe(res);
 
     const subtotal = invoice.subtotal ?? 0;
+    const partsTotal = invoice.partsTotal ?? 0;
     const expensesTotal = invoice.expensesTotal ?? 0;
     const taxRate = invoice.taxRate ?? 0;
     const taxAmount = invoice.taxAmount ?? 0;
     const discount = invoice.discount ?? 0;
     const total = invoice.total ?? 0;
-    const bruto = subtotal + expensesTotal;
+    const bruto = subtotal + partsTotal + expensesTotal;
 
     // CABEÇALHO
     doc
@@ -137,6 +138,7 @@ exports.generatePdfInvoice = async (req, res) => {
       .moveDown(0.5);
 
     doc.fontSize(11).text(`Subtotal Serviços: R$ ${subtotal.toFixed(2)}`);
+    if (partsTotal > 0) doc.text(`Total Peças: R$ ${partsTotal.toFixed(2)}`);
     doc.text(`Total Despesas:   R$ ${expensesTotal.toFixed(2)}`);
     doc.text(`Subtotal Bruto:   R$ ${bruto.toFixed(2)}`);
     doc.text(`Imposto (${taxRate}%): R$ ${taxAmount.toFixed(2)}`);

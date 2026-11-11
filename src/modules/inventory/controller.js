@@ -1,7 +1,7 @@
 const stock = require("./service");
 const db = stock.db;
 const { handler } = require("../finances/invoiceController");
-const { fail, id } = require("../finances/domain");
+const { cents, fail, id } = require("../finances/domain");
 const { list } = require("../../utils/pagination");
 const userSelect = { id: true, name: true, role: true };
 const details = {
@@ -83,6 +83,9 @@ function itemInput(body) {
       body.estoqueMinimo ?? body.minStock,
       true,
     );
+  if (body.precoVenda !== undefined)
+    out.precoVenda =
+      body.precoVenda === null ? null : cents(body.precoVenda, "Preço de venda") / 100;
   if (body.ativo !== undefined) {
     if (typeof body.ativo !== "boolean") fail("Ativo inválido");
     out.ativo = body.ativo;
