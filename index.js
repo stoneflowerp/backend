@@ -11,7 +11,9 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 }));
-app.use(express.json());
+app.use(express.json({ verify(req, _res, buffer) {
+  if (req.path.toLowerCase().replace(/\/$/, "") === "/webhooks/abacatepay") req.abacateRawBody = buffer;
+} }));
 app.use(express.urlencoded({ extended: true }));
 app.get('/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
@@ -75,6 +77,7 @@ app.use('/panel', require('./src/routes/panel'));
 app.use('/platform-admin', require('./src/routes/platformAdmin'));
 app.use('/subscription', require('./src/routes/subscription'));
 app.use(require('./src/modules/monthlyPayment/controller'));
+app.use(require('./src/modules/abacatePay/routes'));
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT,"0.0.0.0", () => console.log(`Server on ${PORT}`));

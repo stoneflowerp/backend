@@ -131,9 +131,13 @@ export async function authenticate(req, res, next) {
       tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
 
     if (!trialValido && !periodoPagoValido) {
+      const trialExpired = !tenant.currentPeriodEnd && !tenant.lastPaymentAt && !!tenant.trialEndsAt;
       return res.status(402).json({
-        error: "Seu acesso expirou. Regularize sua assinatura para continuar.",
+        error: trialExpired
+          ? "Seu período de teste terminou. Regularize sua assinatura para continuar."
+          : "Seu acesso expirou. Regularize sua assinatura para continuar.",
         code: "SUBSCRIPTION_EXPIRED",
+        accessReason: trialExpired ? "TRIAL_EXPIRED" : "SUBSCRIPTION_EXPIRED",
       });
     }
 

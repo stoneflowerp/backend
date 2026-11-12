@@ -152,11 +152,47 @@ model Tenant {
   tasks           Task[]
   platformAudit   PlatformTenantAudit[]
   commercialSignup CommercialSignup?
+  infinitePayRenewals InfinitePayRenewal[]
+  abacatePayRenewals AbacatePayRenewal[]
   quotes Quote[]
 
   @@index([subdomain])
   @@index([domain])
   @@map("tenants")
+}
+
+model InfinitePayRenewal {
+  id             String @id @db.Uuid
+  tenantId       Int
+  tenant         Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  amountCents    Int
+  checkoutUrl    String
+  expiresAt      DateTime
+  transactionNsu String? @unique
+  invoiceSlug    String?
+  paidAt         DateTime?
+  periodEnd      DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, expiresAt])
+  @@map("infinitepay_renewals")
+}
+
+model AbacatePayRenewal {
+  id         String @id @db.Uuid
+  tenantId   Int
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  amountCents Int
+  providerCheckoutId String @unique
+  checkoutUrl String
+  devMode     Boolean
+  paidAt      DateTime?
+  closedAt    DateTime?
+  periodEnd   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, devMode, closedAt])
+  @@map("abacatepay_renewals")
 }
 
 model CommercialSignup {

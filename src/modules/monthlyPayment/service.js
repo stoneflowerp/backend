@@ -227,4 +227,4 @@ function createService(db = prisma, clock = () => new Date()) {
   return { start, status, webhook, billingLink };
 }
 
-module.exports = { ...createService(), createService, periodEnd, signupInput };
+module.exports = { ...createService(), createService, periodEnd, signupInput, PRICE_CENTS };

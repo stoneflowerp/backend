@@ -4,6 +4,28 @@ const express = require("express");
 const { createService, accessState } = require("../src/modules/platformAdmin/service");
 const { requirePlatformAdmin, canManageUserRole } = require("../src/modules/platformAdmin/policy");
 
+test("tenant creation preserves all digits in a pasted and formatted CNPJ", async () => {
+  const input = {
+    name: "oficina-teste", companyName: "Oficina Teste",
+    companyDocument: "  01.234.567 /\u00a00001\u201190\u200b ",
+    adminName: "Admin Teste", adminEmail: "admin@example.com",
+    adminPassword: "senha-teste-123", trialEndsAt: "2099-12-31",
+  };
+  const db = {
+    $transaction: fn => fn({
+      tenant: { findFirst: async () => null },
+      platformTenantAudit: { create: async () => {} },
+    }),
+  };
+  const service = createService(db, async (_tx, values) => {
+    assert.equal(values.companyDocument, "01234567000190");
+    return { id: 2 };
+  });
+  assert.equal((await service.createTenant(input, "admin@example.com")).id, 2);
+  await assert.rejects(service.createTenant({ ...input, companyDocument: "0123456700019" }, "admin@example.com"), /recebidos 13/);
+  await assert.rejects(service.createTenant({ ...input, companyDocument: "A01234567000190" }, "admin@example.com"), /caracteres inválidos/);
+});
+
 test("only tenant 1 administrators can enter the platform routes", async t => {
   const app = express();
   app.use("/platform-admin", require("../src/routes/platformAdmin"));

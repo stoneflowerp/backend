@@ -49,7 +49,17 @@ const snapshot = row => ({
   plan: row.plan, monthlyPrice: row.monthlyPrice,
 });
 
-function createService(db = prisma) {
+async function provisionRestricted(tx, input, select) {
+  const [created] = await tx.$queryRaw`
+    SELECT public.stoneflow_provision_trial(
+      ${input.name}, ${input.companyName}, ${input.companyDocument}, ${input.adminName},
+      ${input.adminEmail}, ${input.passwordHash}, ${input.trialEndsAt}::timestamp
+    ) AS id
+  `;
+  return tx.tenant.findUniqueOrThrow({ where: { id: created.id }, select });
+}
+
+function createService(db = prisma, provision = provisionTenant) {
   async function tenants(query) {
     const { offset, limit, page } = pagination(query);
     const now = new Date();
@@ -134,8 +144,11 @@ function createService(db = prisma) {
     const name = text(input?.name, "Identificador", 40).toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) fail("Use apenas letras, números e hífen no identificador.");
     const companyName = text(input.companyName, "Nome da empresa", 150);
-    const companyDocument = text(input.companyDocument, "CNPJ", 24).replace(/[.\/-]/g, "");
-    if (!/^\d{14}$/.test(companyDocument)) fail("Informe o CNPJ com 14 dígitos.");
+    const companyDocument = text(input.companyDocument, "CNPJ", 100)
+      .normalize("NFKC")
+      .replace(/[\s./\p{Cf}\p{Pd}]/gu, "");
+    if (!/^\d+$/.test(companyDocument)) fail("O CNPJ contém caracteres inválidos. Use os números com ou sem máscara.");
+    if (companyDocument.length !== 14) fail(`Informe o CNPJ com 14 dígitos. Foram recebidos ${companyDocument.length}.`);
     const adminName = text(input.adminName, "Nome do administrador", 150);
     const adminEmail = email(input.adminEmail);
     const password = input.adminPassword;
@@ -146,7 +159,7 @@ function createService(db = prisma) {
     const hash = await bcrypt.hash(password, 12);
     return db.$transaction(async tx => {
       await ensureAvailable(tx, companyDocument, name);
-      const row = await provisionTenant(tx, {
+      const row = await provision(tx, {
         name, companyName, companyDocument, adminName, adminEmail, passwordHash: hash,
         status: "TRIAL", trialEndsAt,
       }, fields);
@@ -171,4 +184,4 @@ function createService(db = prisma) {
   return { tenants, updateTenant, createTenant, history };
 }
 
-module.exports = { ...createService(), createService, accessState };
+module.exports = { ...createService(), createService, accessState, provisionRestricted };

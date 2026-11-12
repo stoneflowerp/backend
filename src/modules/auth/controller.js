@@ -107,13 +107,25 @@ exports.login = async (req, res) => {
       periodoPagoValido =
         tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
     if (!trialValido && !periodoPagoValido) {
-      const billing = process.env.ASAAS_ENVIRONMENT
+      const abacatePay = require("../abacatePay/gateway").configuration();
+      const { canRenew, sign } = require("../abacatePay/renewalToken");
+      const { trialExpired, renewalPrice } = require("../abacatePay/service");
+      const isTrial = trialExpired(tenant);
+      let billing = process.env.ASAAS_ENVIRONMENT || abacatePay
         ? await require("../monthlyPayment/service").billingLink(tenant.id)
         : { managed: false, url: null };
-      if (!["ADMIN", "TENANT_ADMIN"].includes(user.role)) billing.url = null;
+      if (!billing.managed && abacatePay) billing = {
+        provider: "abacatepay",
+        managed: true,
+        amountCents: renewalPrice(tenant),
+        ...(canRenew(user) && { token: sign(user) }),
+      };
+      if (!canRenew(user)) billing.url = null;
+      res.set("Cache-Control", "no-store");
       return res.status(402).json({
-        error: "Seu acesso expirou. Regularize sua assinatura.",
+        error: isTrial ? "Seu período de teste terminou. Regularize sua assinatura." : "Seu acesso expirou. Regularize sua assinatura.",
         code: "SUBSCRIPTION_EXPIRED",
+        accessReason: isTrial ? "TRIAL_EXPIRED" : "SUBSCRIPTION_EXPIRED",
         tenant: {
           id: tenant.id,
           name: tenant.name,
