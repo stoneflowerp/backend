@@ -4,7 +4,7 @@ const { cents, day, fail, id } = require("../finances/domain");
 const { fingerprint } = require("../auth/session");
 const { periodEnd, PRICE_CENTS } = require("../monthlyPayment/service");
 const { canRenew, verify } = require("./renewalToken");
-const { checkoutUrl } = require("./gateway");
+const { checkoutUrl, canServeTenant } = require("./gateway");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const providerId = value => typeof value === "string" && /^bill_[a-zA-Z0-9_-]{1,175}$/.test(value);
 const trialExpired = tenant => !tenant.currentPeriodEnd && !tenant.lastPaymentAt && !!tenant.trialEndsAt;
@@ -38,6 +38,7 @@ function createService(db = prisma, clock = () => new Date(), readToken = verify
     const claims = readToken(token);
     const tenantId = id(claims.tenant);
     const userId = id(claims.sub);
+    if (!canServeTenant(gateway, tenantId)) fail("Checkout de teste restrito à empresa de homologação.", 403);
     return db.$transaction(async tx => {
       await lockTenant(tx, tenantId);
       const tenant = await tx.tenant.findUnique({ where: { id: tenantId } });
@@ -76,7 +77,8 @@ function createService(db = prisma, clock = () => new Date(), readToken = verify
   }
 
   async function confirmRow(existing, gateway) {
-    if (existing.devMode !== gateway.devMode) fail("Cobrança não encontrada neste ambiente.", 404);
+    if (existing.devMode !== gateway.devMode || !canServeTenant(gateway, existing.tenantId))
+      fail("Cobrança não encontrada neste ambiente.", 404);
     if (existing.paidAt) return { paid: true };
     const payment = await gateway.check(existing.providerCheckoutId);
     validateCheckout(existing, payment);
@@ -99,7 +101,7 @@ function createService(db = prisma, clock = () => new Date(), readToken = verify
     const checkoutId = event.data?.checkout?.id;
     if (!providerId(checkoutId)) fail("Checkout inválido.", 400);
     const row = await db.abacatePayRenewal.findUnique({ where: { providerCheckoutId: checkoutId } });
-    if (!row) return;
+    if (!row || !canServeTenant(gateway, row.tenantId)) return;
     const result = await confirmRow(row, gateway);
     if (!result.paid) fail("Pagamento ainda não confirmado.", 409);
   }

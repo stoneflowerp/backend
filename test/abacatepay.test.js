@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { createService, trialExpired } = require("../src/modules/abacatePay/service");
-const { configuration, checkoutUrl, verifyWebhook } = require("../src/modules/abacatePay/gateway");
+const { configuration, checkoutUrl, verifyWebhook, canServeTenant } = require("../src/modules/abacatePay/gateway");
 const { sign, verify } = require("../src/modules/abacatePay/renewalToken");
 const { fingerprint } = require("../src/modules/auth/session");
 const url = "https://app.abacatepay.com/pay/bill_fixture";
@@ -104,9 +104,14 @@ test("a company blocked after checkout stays blocked after confirmation", async 
 });
 test("provider configuration and checkout redirects use trusted HTTPS origins", () => {
   assert.equal(configuration({}), null);
-  const env = { ABACATEPAY_MODE: "test", ABACATEPAY_API_KEY: "key", ABACATEPAY_WEBHOOK_SECRET: "x".repeat(32), STONEFLOW_PUBLIC_ORIGIN: "https://example.com" };
+  const env = { ABACATEPAY_MODE: "test", ABACATEPAY_API_KEY: "abc_dev_fixture", ABACATEPAY_WEBHOOK_SECRET: "x".repeat(32), STONEFLOW_PUBLIC_ORIGIN: "https://example.com" };
   assert.equal(configuration(env).devMode, true);
   assert.equal(configuration({ ...env, NODE_ENV: "production" }), null);
+  assert.equal(configuration({ ...env, NODE_ENV: "production", ABACATEPAY_TEST_TENANT_ID: "1" }), null);
+  const hosted = configuration({ ...env, NODE_ENV: "production", ABACATEPAY_TEST_TENANT_ID: "5" });
+  assert.equal(canServeTenant(hosted, 5), true);
+  assert.equal(canServeTenant(hosted, 6), false);
+  assert.equal(configuration({ ...env, ABACATEPAY_API_KEY: "abc_prod_fixture" }), null);
   assert.throws(() => checkoutUrl("https://app.abacatepay.com.example.com/pay/test"), { status: 502 });
   assert.throws(() => verifyWebhook(Buffer.from("{}"), "fake-signature", env.ABACATEPAY_WEBHOOK_SECRET, configuration(env)), { status: 401 });
   const signature = "btOTYpYh2iXacXX7WTJnxj6Gbz7vMaZoyH4oNEwiYzU=";
@@ -114,6 +119,16 @@ test("provider configuration and checkout redirects use trusted HTTPS origins", 
   assert.throws(() => verifyWebhook(Buffer.from("{}"), signature, env.ABACATEPAY_WEBHOOK_SECRET, configuration(env)), { status: 401 });
   assert.throws(() => verifyWebhook(Buffer.from("{ }"), signature, "wrong", configuration(env)), { status: 401 });
   assert.equal(checkoutUrl(url), url);
+});
+test("hosted test mode prevents starting or confirming a checkout for another tenant", async () => {
+  const f = fixture();
+  const isolated = { ...f.gateway, devMode: true, testTenantId: 8, check: async () => assert.fail("consultou outra empresa") };
+  await assert.rejects(f.service.start("token", isolated), { status: 403 });
+  await f.service.start("token", f.gateway);
+  f.rows[0].devMode = true;
+  await assert.rejects(f.service.confirm(f.rows[0].id, isolated), { status: 404 });
+  await f.service.webhook({ event: "checkout.completed", apiVersion: 2, devMode: true, data: { checkout: { id: "bill_fixture" } } }, isolated);
+  assert.equal(f.tenant.currentPeriodEnd, undefined);
 });
 test("gateway resolves a product at the configured price and looks up checkout by provider ID", async t => {
   const axios = require("axios");

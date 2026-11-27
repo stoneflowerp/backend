@@ -9,11 +9,15 @@ function configuration(env = process.env) {
   const key = env.ABACATEPAY_API_KEY?.trim();
   const secret = env.ABACATEPAY_WEBHOOK_SECRET?.trim();
   const mode = env.ABACATEPAY_MODE;
+  const testTenantId = env.ABACATEPAY_TEST_TENANT_ID ? Number(env.ABACATEPAY_TEST_TENANT_ID) : null;
   if (!key || !secret || secret.length < 32 || secret === key || !["test", "production"].includes(mode) ||
-      (env.NODE_ENV === "production" && mode !== "production") ||
+      !key.startsWith(mode === "test" ? "abc_dev_" : "abc_prod_") ||
+      (testTenantId !== null && (!Number.isSafeInteger(testTenantId) || testTenantId <= 1)) ||
+      (env.NODE_ENV === "production" && mode === "test" && testTenantId === null) ||
       !origin || origin.protocol !== "https:" || origin.href !== origin.origin + "/") return null;
-  return { origin: origin.origin, key, secret, devMode: mode === "test" };
+  return { origin: origin.origin, key, secret, devMode: mode === "test", testTenantId };
 }
+const canServeTenant = (config, tenantId) => !config.devMode || config.testTenantId == null || tenantId === config.testTenantId;
 
 function sameSecret(expected, actual) {
   if (typeof actual !== "string") return false;
@@ -73,6 +77,7 @@ function client(config) {
   }
   return {
     devMode: config.devMode,
+    testTenantId: config.testTenantId,
     async create(reference, amount) {
       const productId = await product(amount);
       return request("POST", "/checkouts/create", {
@@ -87,4 +92,4 @@ function client(config) {
     check: id => request("GET", "/checkouts/get", { params: { id } }),
   };
 }
-module.exports = { configuration, client, checkoutUrl, verifyWebhook };
+module.exports = { configuration, client, checkoutUrl, verifyWebhook, canServeTenant };

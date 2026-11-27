@@ -20,7 +20,7 @@ router.post("/billing/abacatepay/checkout", rateLimit(), handle(async (req, res,
   res.json(await service.start(req.body?.token, provider));
 }));
 router.post("/billing/abacatepay/confirm", rateLimit(), handle(async (req, res, provider) => {
-  res.json(await service.confirm(req.body?.reference, provider));
+  res.json({ ...await service.confirm(req.body?.reference, provider), testMode: provider.devMode });
 }));
 router.post("/webhooks/abacatepay", handle(async (req, res, provider, config) => {
   gateway.verifyWebhook(req.abacateRawBody, req.get("X-Webhook-Signature"),

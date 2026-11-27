@@ -107,16 +107,19 @@ exports.login = async (req, res) => {
       periodoPagoValido =
         tenant.currentPeriodEnd && now <= new Date(tenant.currentPeriodEnd);
     if (!trialValido && !periodoPagoValido) {
-      const abacatePay = require("../abacatePay/gateway").configuration();
+      const gateway = require("../abacatePay/gateway");
+      const abacatePay = gateway.configuration();
+      const abacateAvailable = abacatePay && gateway.canServeTenant(abacatePay, tenant.id);
       const { canRenew, sign } = require("../abacatePay/renewalToken");
       const { trialExpired, renewalPrice } = require("../abacatePay/service");
       const isTrial = trialExpired(tenant);
-      let billing = process.env.ASAAS_ENVIRONMENT || abacatePay
+      let billing = process.env.ASAAS_ENVIRONMENT || abacateAvailable
         ? await require("../monthlyPayment/service").billingLink(tenant.id)
         : { managed: false, url: null };
-      if (!billing.managed && abacatePay) billing = {
+      if (!billing.managed && abacateAvailable) billing = {
         provider: "abacatepay",
         managed: true,
+        testMode: abacatePay.devMode,
         amountCents: renewalPrice(tenant),
         ...(canRenew(user) && { token: sign(user) }),
       };
